@@ -1,0 +1,43 @@
+export interface SkinConfig {
+  id: string;
+  name: string;
+  desc: string;
+  price: number;
+  hairColor: string;
+  robeColor: string;
+  eyeColor: string;
+  bulletColor: string;
+}
+
+export const SKINS: Record<string, SkinConfig> = {
+  default_pink: {
+    id: 'default_pink',
+    name: '樱粉见习生',
+    desc: '温柔清澈的初出茅庐魔法使少女',
+    price: 0,
+    hairColor: '#ff79c6',
+    robeColor: '#bd93f9',
+    eyeColor: '#50fa7b',
+    bulletColor: '#ff79c6',
+  },
+  dark_witch: {
+    id: 'dark_witch',
+    name: '暗夜幽蝶',
+    desc: '沉寂夜色中的冷酷魔女，散发危险气息',
+    price: 200,
+    hairColor: '#6272a4',
+    robeColor: '#282a36',
+    eyeColor: '#ff5555',
+    bulletColor: '#bd93f9',
+  },
+  azure_valkyrie: {
+    id: 'azure_valkyrie',
+    name: '苍蓝极光',
+    desc: '蕴含极光与寒霜力量的高贵女武神',
+    price: 500,
+    hairColor: '#8be9fd',
+    robeColor: '#44475a',
+    eyeColor: '#50fa7b',
+    bulletColor: '#8be9fd',
+  },
+};

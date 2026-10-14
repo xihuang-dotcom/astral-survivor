@@ -5,7 +5,7 @@ export class BootScene extends Scene {
     console.log('[BootScene] 初始化游戏资源与基础设定...');
     // 后续可以在这里预加载精灵图和音频，目前直接切换进入主游戏
     setTimeout(() => {
-      this.game.scene.start('play');
+      this.game.scene.start('menu');
     }, 100);
   }
 

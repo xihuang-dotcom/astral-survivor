@@ -6,21 +6,19 @@
 import './style.css';
 import { Game } from './core/Game.js';
 import { BootScene } from './scenes/BootScene.js';
+import { MenuScene } from './scenes/MenuScene.js';
 import { PlayScene } from './scenes/PlayScene.js';
 import { GameConfig } from './config/GameConfig.js';
 
-// 读取配置
 const config = GameConfig.getInstance();
-
-// 创建游戏实例（单例模式，全局唯一）
 const game = new Game(config);
 
-// 注册场景
+// 注册所有场景
 game.scene.register('boot', BootScene);
+game.scene.register('menu', MenuScene);
 game.scene.register('play', PlayScene);
 
-// 启动：先跑 BootScene（加载资源），再自动切到 PlayScene
+// 启动流程：boot 场景初始化后进入 menu 主菜单
 game.scene.start('boot');
 
-// 暴露到 window 方便控制台调试（开发期）
 (window as any).game = game;

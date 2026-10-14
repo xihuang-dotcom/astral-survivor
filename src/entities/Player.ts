@@ -1,16 +1,21 @@
 import type { InputVector } from '../input/InputManager.js';
+import { SKINS, type SkinConfig } from '../config/skins.js';
+import { SaveManager } from '../core/SaveData.js';
 
 export class Player {
   public x = 0;
   public y = 0;
   public radius = 16;
-  public speed = 240; // 像素/秒
+  public speed = 240; // 基础像素/秒
 
   public hp = 100;
   public maxHp = 100;
   public level = 1;
   public exp = 0;
   public nextLevelExp = 10;
+
+  // 皮肤配置
+  public skin: SkinConfig;
 
   // 动画状态
   private facingRight = true;
@@ -19,6 +24,18 @@ export class Player {
   constructor(x = 0, y = 0) {
     this.x = x;
     this.y = y;
+
+    // 读取已装备皮肤与局外天赋加成
+    const save = SaveManager.getInstance().data;
+    this.skin = SKINS[save.currentSkin] || SKINS.default_pink;
+
+    // 天赋属性生效：生命上限与速度提升
+    const bonusHp = save.talents.vitality * 20;
+    this.maxHp = 100 + bonusHp;
+    this.hp = this.maxHp;
+
+    const bonusSpeed = save.talents.agility * 15;
+    this.speed = 240 + bonusSpeed;
   }
 
   public update(dt: number, moveInput: InputVector): void {
@@ -31,7 +48,7 @@ export class Player {
 
       this.animTimer += dt * 8;
     } else {
-      this.animTimer += dt * 2; // 待机呼吸节奏
+      this.animTimer += dt * 2;
     }
   }
 
@@ -47,13 +64,12 @@ export class Player {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
     ctx.fill();
 
-    // 身体（带有二次元魔法少女粉白配色基调）
     ctx.translate(0, bobbing);
 
-    // 头发/兜帽
+    // 头发（受皮肤配置驱动）
     ctx.beginPath();
     ctx.arc(0, -4, 15, 0, Math.PI * 2);
-    ctx.fillStyle = '#ff79c6';
+    ctx.fillStyle = this.skin.hairColor;
     ctx.fill();
 
     // 脸部
@@ -66,17 +82,17 @@ export class Player {
     const eyeOffsetX = this.facingRight ? 4 : -4;
     ctx.beginPath();
     ctx.arc(eyeOffsetX, -2, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#50fa7b';
+    ctx.fillStyle = this.skin.eyeColor;
     ctx.fill();
 
-    // 魔法法袍底座
+    // 魔法长袍
     ctx.beginPath();
     ctx.moveTo(-10, 8);
     ctx.lineTo(10, 8);
     ctx.lineTo(14, 18);
     ctx.lineTo(-14, 18);
     ctx.closePath();
-    ctx.fillStyle = '#bd93f9';
+    ctx.fillStyle = this.skin.robeColor;
     ctx.fill();
 
     ctx.restore();
