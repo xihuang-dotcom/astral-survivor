@@ -61,7 +61,11 @@ export class MagicMissile extends Weapon {
     return true;
   }
 
-  public updateProjectiles(dt: number, enemies: Enemy[], onHit: (enemy: Enemy, damage: number) => void): void {
+  public updateProjectiles(
+    dt: number,
+    enemies: Enemy[],
+    onHit: (enemy: Enemy, damage: number, fromX?: number, fromY?: number) => void
+  ): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.x += p.vx * dt;
@@ -74,7 +78,7 @@ export class MagicMissile extends Weapon {
         if (e.dead) continue;
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         if (d < e.config.radius + p.radius) {
-          onHit(e, p.damage);
+          onHit(e, p.damage, p.x, p.y);
           hit = true;
           break;
         }

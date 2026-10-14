@@ -1,6 +1,5 @@
 /**
  * 怪物数据配置表
- * 以后新增怪物 = 在这里加一个条目，引擎自动生效
  */
 export interface EnemyConfig {
   id: string;
@@ -12,9 +11,9 @@ export interface EnemyConfig {
   speed: number;        // 移动速度 像素/秒
   damage: number;       // 触碰玩家伤害
   expDrop: number;      // 击杀掉落经验值
-  // 出现时间段（秒），用于难度曲线
   spawnAfter: number;   // 游戏开始后多少秒开始出现
-  weight: number;       // 生成权重（越大越常见）
+  weight: number;       // 生成权重
+  isBoss?: boolean;     // 是否为首领 Boss
 }
 
 export const ENEMY_TYPES: EnemyConfig[] = [
@@ -26,7 +25,7 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     radius: 13,
     hp: 3,
     speed: 70,
-    damage: 8,
+    damage: 6,
     expDrop: 1,
     spawnAfter: 0,
     weight: 100,
@@ -38,10 +37,10 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     eyeColor: '#7c3aed',
     radius: 10,
     hp: 2,
-    speed: 130,
-    damage: 5,
+    speed: 135,
+    damage: 4,
     expDrop: 1,
-    spawnAfter: 25,
+    spawnAfter: 20,
     weight: 60,
   },
   {
@@ -50,11 +49,26 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     color: '#fca5a5',
     eyeColor: '#991b1b',
     radius: 24,
-    hp: 15,
-    speed: 40,
-    damage: 20,
-    expDrop: 5,
-    spawnAfter: 60,
-    weight: 20,
+    hp: 18,
+    speed: 42,
+    damage: 16,
+    expDrop: 6,
+    spawnAfter: 50,
+    weight: 25,
   },
 ];
+
+export const BOSS_CONFIG: EnemyConfig = {
+  id: 'boss_witch',
+  name: '虚空魔女·艾莉丝',
+  color: '#bd93f9',
+  eyeColor: '#ff5555',
+  radius: 38,
+  hp: 240,
+  speed: 55,
+  damage: 28,
+  expDrop: 40,
+  spawnAfter: 90, // 90 秒登场
+  weight: 0,
+  isBoss: true,
+};
