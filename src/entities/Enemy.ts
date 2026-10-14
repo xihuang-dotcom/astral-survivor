@@ -1,38 +1,42 @@
 import type { EnemyConfig } from '../config/enemies.js';
 
-let nextEnemyId = 1;
-
-/**
- * 怪物实体
- * 包含基础 AI 追踪与击退力学（Knockback）
- */
 export class Enemy {
-  public readonly id = nextEnemyId++;
-  public x: number;
-  public y: number;
-  public hp: number;
-  public maxHp: number;
-  public readonly config: EnemyConfig;
+  /** 对象池复用时递增的 id（无需自增生成器） */
+  private static _nextId = 1;
 
-  // 击退受击冲量 (Knockback velocity)
-  private knockbackVx = 0;
-  private knockbackVy = 0;
+  public id = 0;
+  public x = 0;
+  public y = 0;
+  public hp = 0;
+  public maxHp = 0;
+  public config!: EnemyConfig;
 
-  // 受击闪烁计时
-  private hitFlash = 0;
-  // 标识是否待回收
+  public knockbackVx = 0;
+  public knockbackVy = 0;
+  public hitFlash = 0;
   public dead = false;
 
-  constructor(config: EnemyConfig, x: number, y: number) {
+  /**
+   * 对象池复用时必须调用 reset() 彻底初始化
+   * @param config 怪物配置
+   * @param x 出生 X 世界坐标
+   * @param y 出生 Y 世界坐标
+   */
+  public reset(config: EnemyConfig, x: number, y: number): void {
+    this.id = Enemy._nextId++;
     this.config = config;
     this.x = x;
     this.y = y;
     this.hp = config.hp;
     this.maxHp = config.hp;
+    this.knockbackVx = 0;
+    this.knockbackVy = 0;
+    this.hitFlash = 0;
+    this.dead = false;
   }
 
   public update(dt: number, targetX: number, targetY: number): void {
-    // 1. 常规向目标移动
+    // AI：直线追踪目标
     const dx = targetX - this.x;
     const dy = targetY - this.y;
     const dist = Math.hypot(dx, dy);
@@ -41,14 +45,13 @@ export class Enemy {
       this.y += (dy / dist) * this.config.speed * dt;
     }
 
-    // 2. 叠加热力击退物理
+    // 击退物理动量
     if (this.knockbackVx !== 0 || this.knockbackVy !== 0) {
       this.x += this.knockbackVx * dt;
       this.y += this.knockbackVy * dt;
-      // 快速阻尼衰减
       this.knockbackVx *= 0.82;
       this.knockbackVy *= 0.82;
-      if (Math.hypot(this.knockbackVx, this.knockbackVy) < 5) {
+      if (Math.abs(this.knockbackVx) < 3 && Math.abs(this.knockbackVy) < 3) {
         this.knockbackVx = 0;
         this.knockbackVy = 0;
       }
@@ -57,13 +60,6 @@ export class Enemy {
     if (this.hitFlash > 0) this.hitFlash -= dt;
   }
 
-  /**
-   * 承受伤害并施加击退力
-   * @param amount 伤害数值
-   * @param fromX 攻击来源 X
-   * @param fromY 攻击来源 Y
-   * @param knockbackPower 击退强度
-   */
   public takeDamage(
     amount: number,
     fromX?: number,
@@ -102,7 +98,7 @@ export class Enemy {
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fill();
 
-    // 身体（受击闪白）
+    // 主体（受击闪白）
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fillStyle = this.hitFlash > 0 ? '#ffffff' : color;
@@ -116,7 +112,6 @@ export class Enemy {
     ctx.arc(-eyeOff, -radius * 0.15, eyeR, 0, Math.PI * 2);
     ctx.arc(eyeOff, -radius * 0.15, eyeR, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.fillStyle = eyeColor;
     ctx.beginPath();
     ctx.arc(-eyeOff, -radius * 0.15, eyeR * 0.5, 0, Math.PI * 2);

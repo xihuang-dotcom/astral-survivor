@@ -55,7 +55,9 @@ export class Spawner {
     const dist = viewRadius + 50 + Math.random() * 80;
     const x = cx + Math.cos(angle) * dist;
     const y = cy + Math.sin(angle) * dist;
-    return new Enemy(config, x, y);
+    const enemy = new Enemy();
+    enemy.reset(config, x, y);
+    return enemy;
   }
 
   public reset(): void {

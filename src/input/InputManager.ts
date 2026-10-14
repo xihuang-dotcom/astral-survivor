@@ -5,43 +5,62 @@ export interface InputVector {
 
 /**
  * 输入管理器
- * 整合 PC 键盘按键与手机端触控虚拟摇杆
+ * 整合 PC 键盘 + 皮肤触屏虚拟摇杆
+ * 通过 bound 函数引用确保 destroy()槽除时安全detach事件
  */
 export class InputManager {
   private keys: Set<string> = new Set();
-  
+
   // 摇杆状态
   private joystickActive = false;
   private touchId: number | null = null;
   private basePos = { x: 0, y: 0 };
   private stickPos = { x: 0, y: 0 };
-  private maxRadius = 60; // 摇杆最大偏移半径
+  private maxRadius = 60;
 
-  // 输出的向量 (-1 ~ 1)
   private moveVector: InputVector = { x: 0, y: 0 };
+
+  // bound 函数引用（用来防 leak）
+  private boundKeyDown = (e: KeyboardEvent) => this.keys.add(e.code);
+  private boundKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
+  private boundTouchStart = (e: TouchEvent) => this.handleTouchStart(e);
+  private boundTouchMove = (e: TouchEvent) => this.handleTouchMove(e);
+  private boundTouchEnd = (e: TouchEvent) => this.handleTouchEnd(e);
+  private boundTouchCancel = (e: TouchEvent) => this.handleTouchEnd(e);
 
   constructor(canvas: HTMLCanvasElement) {
     this.setupKeyboard();
     this.setupTouch(canvas);
   }
 
+  /** 安全解除所有事件订阅（供场景 destroy 调用） */
+  public destroy(): void {
+    window.removeEventListener('keydown', this.boundKeyDown);
+    window.removeEventListener('keyup', this.boundKeyUp);
+    this.canvas.removeEventListener('touchstart', this.boundTouchStart);
+    this.canvas.removeEventListener('touchmove', this.boundTouchMove);
+    this.canvas.removeEventListener('touchend', this.boundTouchEnd);
+    this.canvas.removeEventListener('touchcancel', this.boundTouchCancel);
+  }
+
+  /* ========== 键盘流始化 ========== */
   private setupKeyboard(): void {
-    window.addEventListener('keydown', (e) => this.keys.add(e.code));
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('keydown', this.boundKeyDown);
+    window.addEventListener('keyup', this.boundKeyUp);
   }
 
   private setupTouch(canvas: HTMLCanvasElement): void {
-    // 监听触摸事件
-    canvas.addEventListener('touchstart', (e) => this.handleTouchStart(e), { passive: false });
-    canvas.addEventListener('touchmove', (e) => this.handleTouchMove(e), { passive: false });
-    canvas.addEventListener('touchend', (e) => this.handleTouchEnd(e), { passive: false });
-    canvas.addEventListener('touchcancel', (e) => this.handleTouchEnd(e), { passive: false });
+    canvas.addEventListener('touchstart', this.boundTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', this.boundTouchMove, { passive: false });
+    canvas.addEventListener('touchend', this.boundTouchEnd, { passive: false });
+    canvas.addEventListener('touchcancel', this.boundTouchCancel, { passive: false });
   }
+
+  /* ========== 摇杆事件处理 ========== */
 
   private handleTouchStart(e: TouchEvent): void {
     e.preventDefault();
     if (this.joystickActive) return;
-
     const touch = e.changedTouches[0];
     this.touchId = touch.identifier;
     this.joystickActive = true;
@@ -52,79 +71,61 @@ export class InputManager {
   private handleTouchMove(e: TouchEvent): void {
     e.preventDefault();
     if (!this.joystickActive) return;
-
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
-      if (touch.identifier === this.touchId) {
-        const dx = touch.clientX - this.basePos.x;
-        const dy = touch.clientY - this.basePos.y;
-        const distance = Math.hypot(dx, dy);
+      if (touch.identifier !== this.touchId) continue;
 
-        if (distance > this.maxRadius) {
-          const angle = Math.atan2(dy, dx);
-          this.stickPos = {
-            x: this.basePos.x + Math.cos(angle) * this.maxRadius,
-            y: this.basePos.y + Math.sin(angle) * this.maxRadius,
-          };
-        } else {
-          this.stickPos = { x: touch.clientX, y: touch.clientY };
-        }
+      const dx = touch.clientX - this.basePos.x;
+      const dy = touch.clientY - this.basePos.y;
+      const dist = Math.hypot(dx, dy);
+      const effectiveDist = Math.min(dist, this.maxRadius);
+      const angle = Math.atan2(dy, dx);
 
-        // 归一化输入向量
-        const finalDist = Math.min(distance, this.maxRadius);
-        const normAngle = Math.atan2(dy, dx);
-        this.moveVector = {
-          x: (Math.cos(normAngle) * finalDist) / this.maxRadius,
-          y: (Math.sin(normAngle) * finalDist) / this.maxRadius,
-        };
-        break;
-      }
+      this.stickPos = {
+        x: this.basePos.x + Math.cos(angle) * effectiveDist,
+        y: this.basePos.y + Math.sin(angle) * effectiveDist,
+      };
+
+      this.moveVector = {
+        x: (Math.cos(angle) * effectiveDist) / this.maxRadius,
+        y: (Math.sin(angle) * effectiveDist) / this.maxRadius,
+      };
+      break;
     }
   }
 
   private handleTouchEnd(e: TouchEvent): void {
     for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === this.touchId) {
-        this.joystickActive = false;
-        this.touchId = null;
-        this.moveVector = { x: 0, y: 0 };
-        break;
-      }
+      if (e.changedTouches[i].identifier !== this.touchId) continue;
+      this.joystickActive = false;
+      this.touchId = null;
+      this.moveVector = { x: 0, y: 0 };
+      break;
     }
   }
 
-  /**
-   * 获取当前归一化移动方向 (-1 ~ 1)
-   */
-  public getMovement(): InputVector {
-    if (this.joystickActive) {
-      return this.moveVector;
-    }
+  /* ========== 公共接口 ========== */
 
-    // 键盘备用检测
-    let kx = 0;
-    let ky = 0;
+  private get canvas(): HTMLCanvasElement {
+    return document.querySelector('#game-canvas') as HTMLCanvasElement;
+  }
+
+  public getMovement(): InputVector {
+    if (this.joystickActive) return this.moveVector;
+
+    let kx = 0, ky = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) ky -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) ky += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) kx -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) kx += 1;
 
-    // 向量归一化防止对角线加速
     const len = Math.hypot(kx, ky);
-    if (len > 0) {
-      return { x: kx / len, y: ky / len };
-    }
-    return { x: 0, y: 0 };
+    return len > 0 ? { x: kx / len, y: ky / len } : { x: 0, y: 0 };
   }
 
-  /**
-   * 绘制移动端虚拟摇杆UI
-   */
   public renderJoystick(ctx: CanvasRenderingContext2D): void {
     if (!this.joystickActive) return;
-
     ctx.save();
-    // 底座外圈
     ctx.beginPath();
     ctx.arc(this.basePos.x, this.basePos.y, this.maxRadius, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
@@ -133,7 +134,6 @@ export class InputManager {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // 摇杆操纵点
     ctx.beginPath();
     ctx.arc(this.stickPos.x, this.stickPos.y, 25, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';

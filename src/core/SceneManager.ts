@@ -16,6 +16,7 @@ export class SceneManager {
     this.sceneRegistry.set(name, sceneClass);
   }
 
+  /** 切换场景：先走旧场景的 cleanup(事件清理)，再走新场景的 init */
   public start(name: string): void {
     const SceneClass = this.sceneRegistry.get(name);
     if (!SceneClass) {
@@ -24,7 +25,9 @@ export class SceneManager {
     }
 
     if (this.currentScene) {
+      this.currentScene.cleanup();  // ← 自动清理该场景在事件总线上的订阅
       this.currentScene.destroy();
+      this.currentScene = null;
     }
 
     this.currentScene = new SceneClass(this.game);

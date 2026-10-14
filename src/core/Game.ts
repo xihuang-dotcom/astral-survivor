@@ -2,6 +2,8 @@ import { GameConfig } from '../config/GameConfig.js';
 import { SceneManager } from './SceneManager.js';
 import { InputManager } from '../input/InputManager.js';
 import { Camera } from './Camera.js';
+import { EventEmitter } from '../utils/EventEmitter.js';
+import { GameContext } from './GameContext.js';
 
 export class Game {
   public canvas: HTMLCanvasElement;
@@ -10,14 +12,21 @@ export class Game {
   public scene: SceneManager;
   public input: InputManager;
   public camera: Camera;
+  /** 全局事件总线 */
+  public bus: EventEmitter;
+  /** 全局运行上下文，替代 window 全局污染 */
+  public context: GameContext;
 
   private lastTime = 0;
   private isRunning = false;
+  /** DPR 物理像素比例 */
+  private dpr = window.devicePixelRatio || 1;
 
   constructor(config: GameConfig) {
     this.config = config;
+    this.bus = new EventEmitter();
+    this.context = new GameContext();
 
-    // 查找或创建 Canvas
     let canvas = document.querySelector<HTMLCanvasElement>('#game-canvas');
     if (!canvas) {
       canvas = document.createElement('canvas');
@@ -30,31 +39,48 @@ export class Game {
     if (!ctx) throw new Error('无法初始化 Canvas 2D 上下文');
     this.ctx = ctx;
 
-    this.resizeCanvas();
-    window.addEventListener('resize', () => this.resizeCanvas());
+    this.bindResize();
 
     this.scene = new SceneManager(this);
     this.input = new InputManager(this.canvas);
-    this.camera = new Camera(this.config.width, this.config.height);
+    this.camera = new Camera(window.innerWidth, window.innerHeight);
 
     this.startLoop();
   }
 
-  private resizeCanvas(): void {
-    const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = window.innerWidth * dpr;
-    this.canvas.height = window.innerHeight * dpr;
-    this.canvas.style.width = `${window.innerWidth}px`;
-    this.canvas.style.height = `${window.innerHeight}px`;
+  /* ========== 生命周期 ========== */
 
-    this.ctx.resetTransform?.();
-    this.ctx.scale(dpr, dpr);
-
-    this.config.updateDimensions();
-    if (this.camera) {
-      this.camera.resize(window.innerWidth, window.innerHeight);
-    }
+  public pause(): void {
+    this.isRunning = false;
   }
+
+  public resume(): void {
+    this.isRunning = true;
+    this.lastTime = performance.now();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  /* ========== DPR 高清屏自适应 ========== */
+
+  private bindResize(): void {
+    const doResize = () => {
+      this.dpr = window.devicePixelRatio || 1;
+      this.canvas.width = window.innerWidth * this.dpr;
+      this.canvas.height = window.innerHeight * this.dpr;
+      this.canvas.style.width = `${window.innerWidth}px`;
+      this.canvas.style.height = `${window.innerHeight}px`;
+
+      // 每次先归一化变换（防止多次 resize 叠加）
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+      this.camera.resize(window.innerWidth, window.innerHeight);
+    };
+
+    doResize();
+    window.addEventListener('resize', doResize);
+  }
+
+  /* ========== 主循环 ========== */
 
   private startLoop(): void {
     this.isRunning = true;
@@ -65,18 +91,18 @@ export class Game {
   private loop(currentTime: number): void {
     if (!this.isRunning) return;
 
-    // 计算增量时间（秒），上限 0.1s 防止页面切走切回引发物理穿模
     const dt = Math.min((currentTime - this.lastTime) / 1000, 0.1);
     this.lastTime = currentTime;
 
-    // 1. 逻辑更新
+    // 逻辑更新
     this.scene.update(dt);
 
-    // 2. 渲染画布
+    // 画面重置与渲染
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     this.scene.render(this.ctx);
 
-    // 3. 渲染虚拟摇杆等全局 UI
+    // 全局 UI（虚拟摇杆等）
     this.input.renderJoystick(this.ctx);
 
     requestAnimationFrame((t) => this.loop(t));
