@@ -16,6 +16,9 @@ export class OrbitalWeapon extends Weapon {
   // 记录每个怪的受击冷却，防止同一法球一帧内判定几十次
   private hitCooldowns: Map<number, SphereHitRecord> = new Map();
 
+  // 外部提供的玩家坐标引用（每帧由外部更新，不再信 window）
+  public playerRef: { x: number; y: number } | null = null;
+
   constructor() {
     super(WEAPON_TYPES.orbitalSpheres);
   }
@@ -37,11 +40,14 @@ export class OrbitalWeapon extends Weapon {
     enemies: Enemy[],
     onHit: (enemy: Enemy, damage: number, fromX?: number, fromY?: number) => void
   ): void {
-    // 获取当前法球数量（基础 2 颗，每升 2 级 +1 颗）
+    if (!this.playerRef) return;
+
     const count = this.config.projectileCount + Math.floor((this.level - 1) / 2);
     const radius = this.config.range + (this.level - 1) * 6;
     const now = performance.now();
     const sphereRadius = 8;
+    const px = this.playerRef.x;
+    const py = this.playerRef.y;
 
     // 清理死亡怪物的冷却缓存
     for (const [id] of this.hitCooldowns) {
@@ -53,8 +59,8 @@ export class OrbitalWeapon extends Weapon {
     // 检测每个法球对怪物的碰撞
     for (let i = 0; i < count; i++) {
       const angle = this.currentAngle + (i / count) * Math.PI * 2;
-      const sphereX = (window as any)._playerX + Math.cos(angle) * radius;
-      const sphereY = (window as any)._playerY + Math.sin(angle) * radius;
+      const sphereX = px + Math.cos(angle) * radius;
+      const sphereY = py + Math.sin(angle) * radius;
 
       for (const e of enemies) {
         if (e.dead) continue;
@@ -64,7 +70,6 @@ export class OrbitalWeapon extends Weapon {
           if (!record || now - record.lastHitTime > 350) {
             this.hitCooldowns.set(e.id, { lastHitTime: now });
             const dmg = this.config.damage + Math.floor(this.level * 0.8);
-            // 造成向外推开的强力击退
             onHit(e, dmg, sphereX, sphereY);
           }
         }
@@ -73,13 +78,13 @@ export class OrbitalWeapon extends Weapon {
   }
 
   public renderProjectiles(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
+    if (!this.playerRef) return;
+
     const count = this.config.projectileCount + Math.floor((this.level - 1) / 2);
     const radius = this.config.range + (this.level - 1) * 6;
     const sphereRadius = 8;
-    const px = (window as any)._playerX;
-    const py = (window as any)._playerY;
-
-    if (px === undefined) return;
+    const px = this.playerRef.x;
+    const py = this.playerRef.y;
 
     ctx.save();
     for (let i = 0; i < count; i++) {

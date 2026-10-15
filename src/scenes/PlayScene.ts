@@ -151,7 +151,9 @@ export class PlayScene extends Scene {
         title: '🌟 获得新武器: 星辰法球 (Lv.1)',
         desc: '召唤围绕自身旋转的护体星球，极强贴身防守',
         apply: () => {
-          this.weapons.push(new OrbitalWeapon());
+          const orb = new OrbitalWeapon();
+          this.weapons.push(orb);
+          (orb as OrbitalWeapon).playerRef = this.player;
           this.damageTexts.add(this.player.x, this.player.y - 25, '领悟: 星辰法球!', '#8be9fd');
         },
       });

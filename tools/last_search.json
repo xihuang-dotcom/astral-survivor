@@ -1,0 +1,47 @@
+{
+  "q": "DeepSeek Harness web_search DEEPSEEK_API_KEY",
+  "engine": "bing",
+  "status": 200,
+  "results": [
+    {
+      "title": "DeepSeek | Into the Unknown",
+      "url": "https://www.bing.com/ck/a?!&amp;&amp;p=6a14b93f3faabec2ff465a5c5b019a730f6258dcc80d288e44db0e517b2173adJmltdHM9MTc5MTkzNjAwMA&amp;ptn=3&amp;ver=2&amp;hsh=4&amp;fclid=19d53c2e-45f6-6a3c-1d55-2bdc447a6b68&amp;u=a1aHR0cHM6Ly93d3cuZGVlcHNlZWsuY29tLw&amp;ntb=1",
+      "snippet": "DeepSeek is an AI research company focused on building world-leading general artificial intelligence. We develop and open-source … Read more"
+    },
+    {
+      "title": "DeepSeek | API Platform",
+      "url": "https://www.bing.com/ck/a?!&amp;&amp;p=7b3fabb8cce84bb7e841c456b8d8aa9476fed20544c6c446cb06cac2d87b8f2aJmltdHM9MTc5MTkzNjAwMA&amp;ptn=3&amp;ver=2&amp;hsh=4&amp;fclid=19d53c2e-45f6-6a3c-1d55-2bdc447a6b68&amp;u=a1aHR0cHM6Ly93d3cuZGVlcHNlZWsuY29tL2VuL3BsYXRmb3JtLw&amp;ntb=1",
+      "snippet": "Build new products, experiences, and workflows with the DeepSeek V4 series. model=\"deepseek-v4-pro\", messages=[ {\"role\": …"
+    },
+    {
+      "title": "DeepSeek",
+      "url": "https://www.bing.com/ck/a?!&amp;&amp;p=d46ecfe175ac788f930d92df6f329ec20c364b12ed74644a85ac901ec63233b6JmltdHM9MTc5MTkzNjAwMA&amp;ptn=3&amp;ver=2&amp;hsh=4&amp;fclid=19d53c2e-45f6-6a3c-1d55-2bdc447a6b68&amp;u=a1aHR0cHM6Ly9jZG4uZGVlcHNlZWsuY29tLw&amp;ntb=1",
+      "snippet": "Chat with DeepSeek AI – your intelligent assistant for coding, content creation, file reading, and more."
+    },
+    {
+      "title": "DeepSeek - Into the Unknown",
+      "url": "https://www.bing.com/ck/a?!&amp;&amp;p=4388d266af5aa2e69aa728c72bb085a696cc3ae3c6d40265637859fddd1fe0b4JmltdHM9MTc5MTkzNjAwMA&amp;ptn=3&amp;ver=2&amp;hsh=4&amp;fclid=19d53c2e-45f6-6a3c-1d55-2bdc447a6b68&amp;u=a1aHR0cHM6Ly9jaGF0LmRlZXBzZWVrLmNvbS9zaWduX2lu&amp;ntb=1",
+      "snippet": "Chat with DeepSeek AI – your intelligent assistant for coding, content creation, file reading, and more."
+    },
+    {
+      "title": "DeepSeek - 中文AI聊天",
+      "url": "https://www.bing.com/ck/a?!&amp;&amp;p=31df9f126125b0c3ba56b68afcc3dbc3b37372947a9d216a90d60ea656668906JmltdHM9MTc5MTkzNjAwMA&amp;ptn=3&amp;ver=2&amp;hsh=4&amp;fclid=19d53c2e-45f6-6a3c-1d55-2bdc447a6b68&amp;u=a1aHR0cHM6Ly9kZWVwc2Vlay5uZXQvemg&amp;ntb=1",
+      "snippet": "DeepSeek 是一家创新的人工智能（AI）公司，致力于开发先进的 AI 技术和解决方案，以应对各行业的复杂挑战。 DeepSeek 以其前 …"
+    },
+    {
+      "title": "DeepSeek Platform",
+      "url": "https://www.bing.com/ck/a?!&amp;&amp;p=2dce055c47e8d91fbd0677c60cb0c81198f7649291b098cf552a91719395b1aaJmltdHM9MTc5MTkzNjAwMA&amp;ptn=3&amp;ver=2&amp;hsh=4&amp;fclid=19d53c2e-45f6-6a3c-1d55-2bdc447a6b68&amp;u=a1aHR0cHM6Ly9wbGF0Zm9ybS5kZWVwc2Vlay5jb20vdXNhZ2U&amp;ntb=1",
+      "snippet": "Join DeepSeek API platform to access our AI models, developer resources and API documentation."
+    },
+    {
+      "title": "DeepSeek | 深度求索 - 模型开源 &#183; 探索未至之境",
+      "url": "https://www.bing.com/ck/a?!&amp;&amp;p=4efc93fa6cbd8de76236edb5664ec2aeaa621d893c71b3b563ab08afe9911201JmltdHM9MTc5MTkzNjAwMA&amp;ptn=3&amp;ver=2&amp;hsh=4&amp;fclid=19d53c2e-45f6-6a3c-1d55-2bdc447a6b68&amp;u=a1aHR0cHM6Ly9kZWVwc2Vlay1zZWsuY29tLmNuL2luZGV4Lmh0bWw&amp;ntb=1",
+      "snippet": "DeepSeek 深度求索官方模型开源落地页。以云海航拍垂直俯瞰视角呈现，垂直向下的云层缝隙露出深色海，网页版入口就是云 …"
+    },
+    {
+      "title": "DeepSeek | 深度求索-官网",
+      "url": "https://www.bing.com/ck/a?!&amp;&amp;p=08ca3e6e6286b26303ddbe2721a0d0228eac2f6cbb4c81fcec8ea4a1cf97b44fJmltdHM9MTc5MTkzNjAwMA&amp;ptn=3&amp;ver=2&amp;hsh=4&amp;fclid=19d53c2e-45f6-6a3c-1d55-2bdc447a6b68&amp;u=a1aHR0cHM6Ly9kZWVwc2Vlay1keS5jb20uY24v&amp;ntb=1",
+      "snippet": "DeepSeek 深度求索官网 - 探索下一代人工智能大模型，高效推理、超长上下文、开源开放。立即体验 DeepSeek 系列模型带来的智 …"
+    }
+  ]
+}

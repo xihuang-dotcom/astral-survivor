@@ -40,6 +40,7 @@ export class Game {
     this.ctx = ctx;
 
     this.bindResize();
+    this.bindClicks();
 
     this.scene = new SceneManager(this);
     this.input = new InputManager(this.canvas);
@@ -58,6 +59,26 @@ export class Game {
     this.isRunning = true;
     this.lastTime = performance.now();
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  /* ========== 统一点击事件（非 canvas 摇杆） ========== */
+  private bindClicks(): void {
+    window.addEventListener('click', (e) => {
+      this.emitSceneClick(e.clientX, e.clientY);
+    });
+    window.addEventListener('touchend', (e) => {
+      if (e.changedTouches.length > 0) {
+        this.emitSceneClick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+      }
+    });
+  }
+
+  /** 根据当前场景名派发点击（如 scene_menu_click、scene_play_click） */
+  private emitSceneClick(clientX: number, clientY: number): void {
+    const scene = (this.scene as any).currentScene;
+    if (scene?.sceneName) {
+      this.bus.emit(`scene_${scene.sceneName}_click`, clientX, clientY);
+    }
   }
 
   /* ========== DPR 高清屏自适应 ========== */
