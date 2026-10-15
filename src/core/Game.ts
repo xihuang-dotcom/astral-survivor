@@ -39,12 +39,14 @@ export class Game {
     if (!ctx) throw new Error('无法初始化 Canvas 2D 上下文');
     this.ctx = ctx;
 
-    this.bindResize();
-    this.bindClicks();
+    this.bindResize(false);
 
     this.scene = new SceneManager(this);
     this.input = new InputManager(this.canvas);
     this.camera = new Camera(window.innerWidth, window.innerHeight);
+
+    this.bindResize(true);
+    this.bindClicks();
 
     this.startLoop();
   }
@@ -83,7 +85,7 @@ export class Game {
 
   /* ========== DPR 高清屏自适应 ========== */
 
-  private bindResize(): void {
+  private bindResize(applyCamera = false): void {
     const doResize = () => {
       this.dpr = window.devicePixelRatio || 1;
       this.canvas.width = window.innerWidth * this.dpr;
@@ -94,7 +96,10 @@ export class Game {
       // 每次先归一化变换（防止多次 resize 叠加）
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-      this.camera.resize(window.innerWidth, window.innerHeight);
+      // camera 可能尚未创建（构造早期只做 canvas 尺寸初始化）
+      if (applyCamera) {
+        this.camera.resize(window.innerWidth, window.innerHeight);
+      }
     };
 
     doResize();

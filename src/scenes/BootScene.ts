@@ -1,6 +1,7 @@
 import { Scene } from '../core/Scene.js';
 
 export class BootScene extends Scene {
+  public readonly sceneName = 'boot';
   public init(): void {
     console.log('[BootScene] 初始化游戏资源与基础设定...');
     // 后续可以在这里预加载精灵图和音频，目前直接切换进入主游戏
