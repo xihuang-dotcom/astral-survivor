@@ -1,4 +1,4 @@
-import { Weapon } from './Weapon.js';
+import { Weapon, type AimDir } from './Weapon.js';
 import { Enemy } from './Enemy.js';
 import { Player } from './Player.js';
 import { WEAPON_TYPES } from '../config/weapons.js';
@@ -14,46 +14,35 @@ interface Projectile {
 }
 
 /**
- * 魔法飞弹
- * 幸存者like经典武器：自动追踪最近的敌人，发射追踪光弹
+ * 魔法飞弹（手动瞄准武器）
+ * 推住右摇杆 / 按住鼠标左键才开火，朝瞄准方向扇形发射。
+ * 无瞄准输入时不开火——这就是操作量与挑战性的来源。
  */
 export class MagicMissile extends Weapon {
   private projectiles: Projectile[] = [];
 
   constructor() {
-    super(WEAPON_TYPES.magicMissile);
+    super(WEAPON_TYPES.magicMissile, true);
   }
 
-  protected fire(player: Player, enemies: Enemy[]): boolean {
-    if (enemies.length === 0) return false;
+  protected fire(player: Player, _enemies: Enemy[], aimDir: AimDir): boolean {
+    if (!aimDir) return false;
 
-    // 找射程内最近的敌人
-    let nearest: Enemy | null = null;
-    let minDist = this.config.range;
-    for (const e of enemies) {
-      const d = Math.hypot(e.x - player.x, e.y - player.y);
-      if (d < minDist) {
-        minDist = d;
-        nearest = e;
-      }
-    }
-    if (!nearest) return false;
-
-    // 朝目标发射（多少弹 = 基础数 + 升级加成）
+    // 朝瞄准方向扇形发射（多少弹 = 基础数 + 升级加成）
     const count = this.config.projectileCount + Math.floor((this.level - 1) / 2);
     // 伤害随等级提升
     const dmg = this.config.damage + (this.level - 1);
+    const baseAngle = Math.atan2(aimDir.y, aimDir.x);
 
     for (let i = 0; i < count; i++) {
       const spread = count > 1 ? (i / (count - 1) - 0.5) * 0.6 : 0;
-      const baseAngle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
       const angle = baseAngle + spread;
       this.projectiles.push({
         x: player.x,
         y: player.y,
         vx: Math.cos(angle) * this.config.projectileSpeed,
         vy: Math.sin(angle) * this.config.projectileSpeed,
-        life: 1.2 + minDist / this.config.projectileSpeed, // 保证至少能飞到位
+        life: 1.5,
         damage: dmg,
         radius: 6,
       });

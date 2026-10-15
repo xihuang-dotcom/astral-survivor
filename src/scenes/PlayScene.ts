@@ -1,6 +1,7 @@
 import { Scene } from '../core/Scene.js';
 import { Player } from '../entities/Player.js';
 import { Enemy } from '../entities/Enemy.js';
+import { EnemyBullet } from '../entities/EnemyBullet.js';
 import { ExpGem } from '../entities/ExpGem.js';
 import { GoldCoin } from '../entities/GoldCoin.js';
 import { Weapon } from '../entities/Weapon.js';
@@ -26,6 +27,7 @@ export class PlayScene extends Scene {
   public readonly sceneName = 'play';
   private player!: Player;
   private enemies: Enemy[] = [];
+  private enemyBullets: EnemyBullet[] = [];
   private gems: ExpGem[] = [];
   private coins: GoldCoin[] = [];
   private weapons: Weapon[] = [];
@@ -63,6 +65,7 @@ export class PlayScene extends Scene {
 
     this.player = new Player(0, 0);
     this.enemies = [];
+    this.enemyBullets = [];
     this.gems = [];
     this.coins = [];
     this.weapons = [];
@@ -211,6 +214,20 @@ export class PlayScene extends Scene {
     const moveInput = this.game.input.getMovement();
     this.player.update(dt, moveInput);
 
+    // 翻滚请求（空格 / 翻滚按钮），沿当前移动方向突进
+    if (this.game.input.consumeDodge()) {
+      if (this.player.tryDodge(moveInput.x, moveInput.y)) {
+        this.particles.emitBurst(this.player.x, this.player.y, '#8be9fd', 8, 120, 2.5, 0.3);
+      }
+    }
+    // 翻滚按钮定位右下角 + 冷却同步
+    this.game.input.dodgeButton = {
+      x: window.innerWidth - 70,
+      y: window.innerHeight - 90,
+      r: 40,
+    };
+    this.game.input.dodgeCooldownRatio = Math.max(0, this.player.dodgeCooldown / this.player.dodgeCooldownMax);
+
     this.game.camera.update(dt);
 
     const viewRadius = Math.hypot(window.innerWidth, window.innerHeight) / 2;
@@ -230,13 +247,53 @@ export class PlayScene extends Scene {
 
     for (const e of this.enemies) e.update(dt, this.player.x, this.player.y);
 
+    // 射手怪发射毒液弹
+    for (const e of this.enemies) {
+      if (e.wantShoot && !e.dead) {
+        e.wantShoot = false;
+        const dir = e.shootDir;
+        this.enemyBullets.push(new EnemyBullet(e.x, e.y, dir.x, dir.y));
+      }
+    }
+
+    // 瞄准输入：右摇杆方向 / PC 鼠标方向（相对玩家屏幕坐标）
+    const playerScreen = {
+      x: this.player.x - this.game.camera.x,
+      y: this.player.y - this.game.camera.y,
+    };
+    const aimDir = this.game.input.getAim(playerScreen);
+
     for (const w of this.weapons) {
-      w.update(dt, this.player, this.enemies);
+      w.update(dt, this.player, this.enemies, aimDir);
       w.updateProjectiles(dt, this.enemies, this.onEnemyHit);
     }
 
+    // 敌方子弹更新 + 命中判定（翻滚无敌帧可躲）
+    for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
+      const b = this.enemyBullets[i];
+      b.update(dt);
+      if (b.dead) {
+        this.enemyBullets.splice(i, 1);
+        continue;
+      }
+      const d = Math.hypot(b.x - this.player.x, b.y - this.player.y);
+      if (d < b.radius + this.player.radius) {
+        b.dead = true;
+        this.enemyBullets.splice(i, 1);
+        if (!this.player.invincible) {
+          this.player.hp -= b.damage;
+          this.damageTexts.add(this.player.x, this.player.y, `-${b.damage}`, '#a3e635');
+          this.particles.emitBurst(this.player.x, this.player.y, '#a3e635', 8, 120);
+          this.game.camera.shake(0.2);
+        } else {
+          // 完美闪避！
+          this.damageTexts.add(this.player.x, this.player.y - 20, '闪避!', '#8be9fd');
+        }
+      }
+    }
+
     this.contactDamageCooldown -= dt;
-    if (this.contactDamageCooldown <= 0) {
+    if (this.contactDamageCooldown <= 0 && !this.player.invincible) {
       for (const e of this.enemies) {
         if (e.dead) continue;
         if (Math.hypot(e.x - this.player.x, e.y - this.player.y) < e.config.radius + this.player.radius) {
@@ -319,12 +376,18 @@ export class PlayScene extends Scene {
     for (const c of this.coins) c.render(ctx, c.x - camX, c.y - camY);
     this.particles.render(ctx, camX, camY);
     for (const e of this.enemies) e.render(ctx, e.x - camX, e.y - camY);
+    for (const b of this.enemyBullets) b.render(ctx, b.x - camX, b.y - camY);
     this.player.render(ctx, this.player.x - camX, this.player.y - camY);
     for (const w of this.weapons) w.renderProjectiles(ctx, camX, camY);
     this.damageTexts.render(ctx, camX, camY);
 
     this.renderHUD(ctx);
     this.renderBossBar(ctx);
+
+    // 移动端翻滚按钮（战斗中常驻右下角）
+    if (!this.gameOver && !this.isVictory) {
+      this.game.input.renderDodgeButton(ctx);
+    }
 
     if (this.isLevelUpPaused) this.renderUpgradeModal(ctx);
     if (this.gameOver) this.renderGameOver(ctx);
@@ -458,6 +521,7 @@ export class PlayScene extends Scene {
 
   public destroy(): void {
     this.enemies = [];
+    this.enemyBullets = [];
     this.gems = [];
     this.coins = [];
     this.weapons = [];

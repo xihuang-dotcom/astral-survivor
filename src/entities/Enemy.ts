@@ -33,16 +33,52 @@ export class Enemy {
     this.knockbackVy = 0;
     this.hitFlash = 0;
     this.dead = false;
+    // 行为状态机清零
+    this.aiTimer = 0;
+    this.aiState = 0;
+    this.aiDirX = 0;
+    this.aiDirY = 0;
+    this.wantShoot = false;
+  }
+
+  // —— 聪明敌人行为状态机 ——
+  private aiTimer = 0;   // 状态计时
+  private aiState = 0;   // 子状态（dasher：0追击/1蓄力/2突刺）
+  private aiDirX = 0;    // 锁定方向（突刺/环绕用）
+  private aiDirY = 0;
+  /** 本帧是否想发射子弹（archer），由 PlayScene 消费后清零 */
+  public wantShoot = false;
+
+  /** 射手怪锁定的射击方向（wantShoot 为 true 时有效） */
+  public get shootDir(): { x: number; y: number } {
+    return { x: this.aiDirX, y: this.aiDirY };
   }
 
   public update(dt: number, targetX: number, targetY: number): void {
-    // AI：直线追踪目标
+    const behavior = this.config.behavior || 'chase';
     const dx = targetX - this.x;
     const dy = targetY - this.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist > 1) {
-      this.x += (dx / dist) * this.config.speed * dt;
-      this.y += (dy / dist) * this.config.speed * dt;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = dx / dist;
+    const ny = dy / dist;
+
+    switch (behavior) {
+      case 'dasher':
+        this.updateDasher(dt, nx, ny, dist);
+        break;
+      case 'archer':
+        this.updateArcher(dt, nx, ny, dist);
+        break;
+      case 'orbiter':
+        this.updateOrbiter(dt, nx, ny, dist);
+        break;
+      case 'chase':
+      default:
+        if (dist > 1) {
+          this.x += nx * this.config.speed * dt;
+          this.y += ny * this.config.speed * dt;
+        }
+        break;
     }
 
     // 击退物理动量
@@ -58,6 +94,89 @@ export class Enemy {
     }
 
     if (this.hitFlash > 0) this.hitFlash -= dt;
+  }
+
+  /**
+   * 冲刺怪：接近到 260px 内 → 蓄力 0.6s（减速+闪红预警）
+   * → 朝锁定方向高速突刺 0.45s → 回到追击
+   */
+  private updateDasher(dt: number, nx: number, ny: number, dist: number): void {
+    this.aiTimer -= dt;
+    if (this.aiState === 0) {
+      // 追击
+      this.x += nx * this.config.speed * dt;
+      this.y += ny * this.config.speed * dt;
+      if (dist < 260) {
+        this.aiState = 1;
+        this.aiTimer = 0.6;
+      }
+    } else if (this.aiState === 1) {
+      // 蓄力：减速 creep + 闪红
+      this.x += nx * this.config.speed * 0.25 * dt;
+      this.y += ny * this.config.speed * 0.25 * dt;
+      this.hitFlash = 0.05; // 持续闪烁预警
+      if (this.aiTimer <= 0) {
+        this.aiState = 2;
+        this.aiTimer = 0.45;
+        this.aiDirX = nx;
+        this.aiDirY = ny;
+      }
+    } else {
+      // 突刺：3.2 倍速直线冲锋
+      this.x += this.aiDirX * this.config.speed * 3.2 * dt;
+      this.y += this.aiDirY * this.config.speed * 3.2 * dt;
+      if (this.aiTimer <= 0) {
+        this.aiState = 0;
+        this.aiTimer = 1.2; // 突刺后短暂硬直
+      }
+    }
+  }
+
+  /**
+   * 射手怪：保持 280~340px 距离，太近后退、太远追击，
+   * 每 2.2s 发射一颗毒液弹（通过 wantShoot 通知场景生成）。
+   */
+  private updateArcher(dt: number, nx: number, ny: number, dist: number): void {
+    const ideal = 310;
+    if (dist < ideal - 40) {
+      // 太近，后退拉开
+      this.x -= nx * this.config.speed * dt;
+      this.y -= ny * this.config.speed * dt;
+    } else if (dist > ideal + 40) {
+      // 太远，追击
+      this.x += nx * this.config.speed * dt;
+      this.y += ny * this.config.speed * dt;
+    } else {
+      // 合适距离，左右横移走位
+      const t = performance.now() / 1000 + this.id;
+      this.x += Math.cos(t * 1.5) * this.config.speed * 0.7 * dt;
+      this.y += ny * this.config.speed * 0.2 * dt;
+    }
+
+    this.aiTimer -= dt;
+    if (this.aiTimer <= 0 && dist < 520) {
+      this.aiTimer = 2.2;
+      this.aiDirX = nx;
+      this.aiDirY = ny;
+      this.wantShoot = true;
+    }
+  }
+
+  /**
+   * 环绕怪：绕玩家做圆周游走，半径 150px，找机会贴脸。
+   * 环绕方向按 id 奇偶决定，顺/逆时针都有。
+   */
+  private updateOrbiter(dt: number, nx: number, ny: number, dist: number): void {
+    const dirSign = this.id % 2 === 0 ? 1 : -1;
+    // 切向向量（法线旋转90度）
+    const tx = -ny * dirSign;
+    const ty = nx * dirSign;
+    const targetR = 150;
+    // 径向修正：太远靠近、太近拉开
+    const radial = dist > targetR + 20 ? 0.6 : dist < targetR - 20 ? -0.6 : 0;
+
+    this.x += (tx * 0.9 + nx * radial) * this.config.speed * dt;
+    this.y += (ty * 0.9 + ny * radial) * this.config.speed * dt;
   }
 
   public takeDamage(
@@ -117,6 +236,19 @@ export class Enemy {
     ctx.arc(-eyeOff, -radius * 0.15, eyeR * 0.5, 0, Math.PI * 2);
     ctx.arc(eyeOff, -radius * 0.15, eyeR * 0.5, 0, Math.PI * 2);
     ctx.fill();
+
+    // 蓄力预警圈（dasher 突刺前摇）
+    if (this.config.behavior === 'dasher' && this.aiState === 1) {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ff5555';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#ff5555';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', 0, -radius - 8);
+    }
 
     ctx.restore();
   }

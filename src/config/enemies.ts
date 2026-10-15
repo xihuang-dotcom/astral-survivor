@@ -1,6 +1,8 @@
 /**
  * 怪物数据配置表
  */
+export type EnemyBehavior = 'chase' | 'dasher' | 'archer' | 'orbiter';
+
 export interface EnemyConfig {
   id: string;
   name: string;
@@ -14,6 +16,7 @@ export interface EnemyConfig {
   spawnAfter: number;   // 游戏开始后多少秒开始出现
   weight: number;       // 生成权重
   isBoss?: boolean;     // 是否为首领 Boss
+  behavior: EnemyBehavior; // AI 行为类型
 }
 
 export const ENEMY_TYPES: EnemyConfig[] = [
@@ -29,6 +32,7 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     expDrop: 1,
     spawnAfter: 0,
     weight: 100,
+    behavior: 'chase',
   },
   {
     id: 'bat',
@@ -42,6 +46,7 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     expDrop: 1,
     spawnAfter: 20,
     weight: 60,
+    behavior: 'orbiter',
   },
   {
     id: 'golem',
@@ -55,6 +60,35 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     expDrop: 6,
     spawnAfter: 50,
     weight: 25,
+    behavior: 'chase',
+  },
+  {
+    id: 'dasher',
+    name: '疾影刺客',
+    color: '#f472b6',
+    eyeColor: '#831843',
+    radius: 11,
+    hp: 4,
+    speed: 95,
+    damage: 10,
+    expDrop: 2,
+    spawnAfter: 35,
+    weight: 40,
+    behavior: 'dasher',
+  },
+  {
+    id: 'spitter',
+    name: '毒液射手',
+    color: '#a3e635',
+    eyeColor: '#365314',
+    radius: 12,
+    hp: 5,
+    speed: 60,
+    damage: 6,
+    expDrop: 3,
+    spawnAfter: 70,
+    weight: 30,
+    behavior: 'archer',
   },
 ];
 
@@ -71,4 +105,5 @@ export const BOSS_CONFIG: EnemyConfig = {
   spawnAfter: 90, // 90 秒登场
   weight: 0,
   isBoss: true,
+  behavior: 'chase',
 };

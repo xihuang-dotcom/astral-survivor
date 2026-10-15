@@ -21,6 +21,20 @@ export class Player {
   private facingRight = true;
   private animTimer = 0;
 
+  // 翻滚闪避（抄《土豆兄弟》：突进 + 无敌帧 + 冷却）
+  public dodgeCooldown = 0;
+  public readonly dodgeCooldownMax = 2.0;
+  public dodgeTime = 0;
+  public readonly dodgeDuration = 0.35;
+  public dodgeDirX = 1;
+  public dodgeDirY = 0;
+  private readonly dodgeSpeed = 620;
+
+  /** 是否处于无敌帧（翻滚中） */
+  public get invincible(): boolean {
+    return this.dodgeTime > 0;
+  }
+
   constructor(x = 0, y = 0) {
     this.x = x;
     this.y = y;
@@ -39,6 +53,17 @@ export class Player {
   }
 
   public update(dt: number, moveInput: InputVector): void {
+    if (this.dodgeCooldown > 0) this.dodgeCooldown -= dt;
+
+    // 翻滚中：沿翻滚方向高速突进，无视移动输入
+    if (this.dodgeTime > 0) {
+      this.dodgeTime -= dt;
+      this.x += this.dodgeDirX * this.dodgeSpeed * dt;
+      this.y += this.dodgeDirY * this.dodgeSpeed * dt;
+      this.animTimer += dt * 16;
+      return;
+    }
+
     if (moveInput.x !== 0 || moveInput.y !== 0) {
       this.x += moveInput.x * this.speed * dt;
       this.y += moveInput.y * this.speed * dt;
@@ -52,11 +77,38 @@ export class Player {
     }
   }
 
+  /**
+   * 尝试翻滚。冷却中或已在翻滚则返回 false。
+   * @param dirX/dirY 翻滚方向（通常取当前移动方向）
+   */
+  public tryDodge(dirX: number, dirY: number): boolean {
+    if (this.dodgeCooldown > 0 || this.dodgeTime > 0) return false;
+    const len = Math.hypot(dirX, dirY);
+    if (len < 0.01) {
+      // 原地翻滚：朝面向方向
+      dirX = this.facingRight ? 1 : -1;
+      dirY = 0;
+    } else {
+      dirX /= len;
+      dirY /= len;
+    }
+    this.dodgeDirX = dirX;
+    this.dodgeDirY = dirY;
+    this.dodgeTime = this.dodgeDuration;
+    this.dodgeCooldown = this.dodgeCooldownMax;
+    return true;
+  }
+
   public render(ctx: CanvasRenderingContext2D, screenX: number, screenY: number): void {
     ctx.save();
     ctx.translate(screenX, screenY);
 
     const bobbing = Math.sin(this.animTimer) * 2;
+
+    // 翻滚无敌帧：半透明残影
+    if (this.invincible) {
+      ctx.globalAlpha = 0.55;
+    }
 
     // 阴影
     ctx.beginPath();
@@ -99,6 +151,17 @@ export class Player {
 
     // 绘制血条
     this.renderHpBar(ctx, screenX, screenY - 24);
+
+    // 翻滚冷却指示（冷却中画灰色小环）
+    if (this.dodgeCooldown > 0 && !this.invincible) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(screenX, screenY + 22, 5, 0, Math.PI * 2 * (1 - this.dodgeCooldown / this.dodgeCooldownMax));
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   private renderHpBar(ctx: CanvasRenderingContext2D, x: number, y: number): void {

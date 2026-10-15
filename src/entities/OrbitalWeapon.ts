@@ -1,4 +1,4 @@
-import { Weapon } from './Weapon.js';
+import { Weapon, type AimDir } from './Weapon.js';
 import { Enemy } from './Enemy.js';
 import { Player } from './Player.js';
 import { WEAPON_TYPES } from '../config/weapons.js';
@@ -23,7 +23,7 @@ export class OrbitalWeapon extends Weapon {
     super(WEAPON_TYPES.orbitalSpheres);
   }
 
-  protected fire(_player: Player, _enemies: Enemy[]): boolean {
+  protected fire(_player: Player, _enemies: Enemy[], _aimDir: AimDir): boolean {
     return true;
   }
 

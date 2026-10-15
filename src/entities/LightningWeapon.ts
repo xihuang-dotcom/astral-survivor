@@ -1,4 +1,4 @@
-import { Weapon } from './Weapon.js';
+import { Weapon, type AimDir } from './Weapon.js';
 import { Enemy } from './Enemy.js';
 import { Player } from './Player.js';
 import { WEAPON_TYPES } from '../config/weapons.js';
@@ -21,7 +21,7 @@ export class LightningWeapon extends Weapon {
     super(WEAPON_TYPES.thunderStrike);
   }
 
-  protected fire(_player: Player, enemies: Enemy[]): boolean {
+  protected fire(_player: Player, enemies: Enemy[], _aimDir: AimDir): boolean {
     const aliveEnemies = enemies.filter((e) => !e.dead);
     if (aliveEnemies.length === 0) return false;
 

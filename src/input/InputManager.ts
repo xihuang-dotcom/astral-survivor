@@ -3,47 +3,87 @@ export interface InputVector {
   y: number;
 }
 
+interface StickState {
+  active: boolean;
+  touchId: number | null;
+  baseX: number;
+  baseY: number;
+  stickX: number;
+  stickY: number;
+  vecX: number;
+  vecY: number;
+}
+
+function makeStick(): StickState {
+  return { active: false, touchId: null, baseX: 0, baseY: 0, stickX: 0, stickY: 0, vecX: 0, vecY: 0 };
+}
+
 /**
- * 输入管理器
- * 整合 PC 键盘 + 皮肤触屏虚拟摇杆
- * 通过 bound 函数引用确保 destroy()槽除时安全detach事件
+ * 双摇杆输入管理器（移动端优先）
+ * 左半屏触摸 = 移动摇杆，右半屏触摸 = 瞄准/开火摇杆（推住才开火）
+ * PC：WASD 移动 + 鼠标指向瞄准（按住左键开火）+ 空格翻滚
  */
 export class InputManager {
   private keys: Set<string> = new Set();
+  private readonly maxRadius = 60;
 
-  // 摇杆状态
-  private joystickActive = false;
-  private touchId: number | null = null;
-  private basePos = { x: 0, y: 0 };
-  private stickPos = { x: 0, y: 0 };
-  private maxRadius = 60;
+  private moveStick: StickState = makeStick();
+  private aimStick: StickState = makeStick();
 
-  private moveVector: InputVector = { x: 0, y: 0 };
+  // PC 鼠标瞄准
+  private mouseDown = false;
+  private mouseX = 0;
+  private mouseY = 0;
 
-  // bound 函数引用（用来防 leak）
-  private boundKeyDown = (e: KeyboardEvent) => this.keys.add(e.code);
+  // 翻滚请求队列（供 Player 消费一次）
+  private dodgeQueued = false;
+  // 翻滚按钮区域（右下角，由 PlayScene 每帧同步）
+  public dodgeButton = { x: 0, y: 0, r: 44 };
+
+  private boundKeyDown = (e: KeyboardEvent) => {
+    this.keys.add(e.code);
+    if (e.code === 'Space') {
+      this.dodgeQueued = true;
+      e.preventDefault();
+    }
+  };
   private boundKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
   private boundTouchStart = (e: TouchEvent) => this.handleTouchStart(e);
   private boundTouchMove = (e: TouchEvent) => this.handleTouchMove(e);
   private boundTouchEnd = (e: TouchEvent) => this.handleTouchEnd(e);
   private boundTouchCancel = (e: TouchEvent) => this.handleTouchEnd(e);
+  private boundMouseDown = (e: MouseEvent) => {
+    if (e.button === 0) { this.mouseDown = true; this.mouseX = e.clientX; this.mouseY = e.clientY; }
+  };
+  private boundMouseUp = (e: MouseEvent) => {
+    if (e.button === 0) this.mouseDown = false;
+  };
+  private boundMouseMove = (e: MouseEvent) => {
+    this.mouseX = e.clientX;
+    this.mouseY = e.clientY;
+  };
 
   constructor(canvas: HTMLCanvasElement) {
     this.setupKeyboard();
     this.setupTouch(canvas);
+    this.setupMouse(canvas);
   }
 
-  /** 安全解除所有事件订阅（供场景 destroy 调用） */
   public destroy(): void {
     window.removeEventListener('keydown', this.boundKeyDown);
     window.removeEventListener('keyup', this.boundKeyUp);
-    this.canvas.removeEventListener('touchstart', this.boundTouchStart);
-    this.canvas.removeEventListener('touchmove', this.boundTouchMove);
-    this.canvas.removeEventListener('touchend', this.boundTouchEnd);
-    this.canvas.removeEventListener('touchcancel', this.boundTouchCancel);
+    const c = this.canvas;
+    if (c) {
+      c.removeEventListener('touchstart', this.boundTouchStart);
+      c.removeEventListener('touchmove', this.boundTouchMove);
+      c.removeEventListener('touchend', this.boundTouchEnd);
+      c.removeEventListener('touchcancel', this.boundTouchCancel);
+      c.removeEventListener('mousedown', this.boundMouseDown);
+      window.removeEventListener('mouseup', this.boundMouseUp);
+      window.removeEventListener('mousemove', this.boundMouseMove);
+    }
   }
 
-  /* ========== 键盘流始化 ========== */
   private setupKeyboard(): void {
     window.addEventListener('keydown', this.boundKeyDown);
     window.addEventListener('keyup', this.boundKeyUp);
@@ -56,62 +96,91 @@ export class InputManager {
     canvas.addEventListener('touchcancel', this.boundTouchCancel, { passive: false });
   }
 
-  /* ========== 摇杆事件处理 ========== */
+  private setupMouse(canvas: HTMLCanvasElement): void {
+    canvas.addEventListener('mousedown', this.boundMouseDown);
+    window.addEventListener('mouseup', this.boundMouseUp);
+    window.addEventListener('mousemove', this.boundMouseMove);
+  }
+
+  /* ========== 触摸：左右半屏分流 ========== */
+
+  private pickStick(clientX: number): StickState {
+    return clientX < window.innerWidth / 2 ? this.moveStick : this.aimStick;
+  }
+
+  private startStick(s: StickState, id: number, x: number, y: number): void {
+    s.active = true;
+    s.touchId = id;
+    s.baseX = x; s.baseY = y;
+    s.stickX = x; s.stickY = y;
+    s.vecX = 0; s.vecY = 0;
+  }
+
+  private moveStickTo(s: StickState, x: number, y: number): void {
+    const dx = x - s.baseX;
+    const dy = y - s.baseY;
+    const dist = Math.hypot(dx, dy);
+    const eff = Math.min(dist, this.maxRadius);
+    const angle = Math.atan2(dy, dx);
+    s.stickX = s.baseX + Math.cos(angle) * eff;
+    s.stickY = s.baseY + Math.sin(angle) * eff;
+    s.vecX = (Math.cos(angle) * eff) / this.maxRadius;
+    s.vecY = (Math.sin(angle) * eff) / this.maxRadius;
+  }
 
   private handleTouchStart(e: TouchEvent): void {
     e.preventDefault();
-    if (this.joystickActive) return;
-    const touch = e.changedTouches[0];
-    this.touchId = touch.identifier;
-    this.joystickActive = true;
-    this.basePos = { x: touch.clientX, y: touch.clientY };
-    this.stickPos = { x: touch.clientX, y: touch.clientY };
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      // 先检查是否点中翻滚按钮
+      const ddx = t.clientX - this.dodgeButton.x;
+      const ddy = t.clientY - this.dodgeButton.y;
+      if (Math.hypot(ddx, ddy) < this.dodgeButton.r + 12) {
+        this.dodgeQueued = true;
+        continue;
+      }
+      const s = this.pickStick(t.clientX);
+      if (s.active) continue;
+      this.startStick(s, t.identifier, t.clientX, t.clientY);
+    }
   }
 
   private handleTouchMove(e: TouchEvent): void {
     e.preventDefault();
-    if (!this.joystickActive) return;
     for (let i = 0; i < e.changedTouches.length; i++) {
-      const touch = e.changedTouches[i];
-      if (touch.identifier !== this.touchId) continue;
-
-      const dx = touch.clientX - this.basePos.x;
-      const dy = touch.clientY - this.basePos.y;
-      const dist = Math.hypot(dx, dy);
-      const effectiveDist = Math.min(dist, this.maxRadius);
-      const angle = Math.atan2(dy, dx);
-
-      this.stickPos = {
-        x: this.basePos.x + Math.cos(angle) * effectiveDist,
-        y: this.basePos.y + Math.sin(angle) * effectiveDist,
-      };
-
-      this.moveVector = {
-        x: (Math.cos(angle) * effectiveDist) / this.maxRadius,
-        y: (Math.sin(angle) * effectiveDist) / this.maxRadius,
-      };
-      break;
+      const t = e.changedTouches[i];
+      for (const s of [this.moveStick, this.aimStick]) {
+        if (s.active && s.touchId === t.identifier) {
+          this.moveStickTo(s, t.clientX, t.clientY);
+          break;
+        }
+      }
     }
   }
 
   private handleTouchEnd(e: TouchEvent): void {
     for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier !== this.touchId) continue;
-      this.joystickActive = false;
-      this.touchId = null;
-      this.moveVector = { x: 0, y: 0 };
-      break;
+      const id = e.changedTouches[i].identifier;
+      for (const s of [this.moveStick, this.aimStick]) {
+        if (s.active && s.touchId === id) {
+          s.active = false;
+          s.touchId = null;
+          s.vecX = 0; s.vecY = 0;
+          break;
+        }
+      }
     }
   }
 
   /* ========== 公共接口 ========== */
 
-  private get canvas(): HTMLCanvasElement {
-    return document.querySelector('#game-canvas') as HTMLCanvasElement;
+  private get canvas(): HTMLCanvasElement | null {
+    return document.querySelector('#game-canvas') as HTMLCanvasElement | null;
   }
 
+  /** 移动向量（左摇杆 / WASD） */
   public getMovement(): InputVector {
-    if (this.joystickActive) return this.moveVector;
+    if (this.moveStick.active) return { x: this.moveStick.vecX, y: this.moveStick.vecY };
 
     let kx = 0, ky = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) ky -= 1;
@@ -123,21 +192,95 @@ export class InputManager {
     return len > 0 ? { x: kx / len, y: ky / len } : { x: 0, y: 0 };
   }
 
+  /**
+   * 瞄准向量（右摇杆 / 鼠标方向）。
+   * 返回 null 表示当前没有开火输入（武器不应开火）。
+   * mouseRef: 玩家屏幕坐标，供 PC 鼠标计算方向用。
+   */
+  public getAim(mouseRef?: { x: number; y: number }): InputVector | null {
+    if (this.aimStick.active) {
+      const len = Math.hypot(this.aimStick.vecX, this.aimStick.vecY);
+      // 推杆幅度太小视为误触，不开火
+      if (len < 0.25) return null;
+      return { x: this.aimStick.vecX / len, y: this.aimStick.vecY / len };
+    }
+    if (this.mouseDown && mouseRef) {
+      const dx = this.mouseX - mouseRef.x;
+      const dy = this.mouseY - mouseRef.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 4) return null;
+      return { x: dx / len, y: dy / len };
+    }
+    return null;
+  }
+
+  /** 是否正在开火（右摇杆推出 / 鼠标左键按下） */
+  public isFiring(mouseRef?: { x: number; y: number }): boolean {
+    return this.getAim(mouseRef) !== null;
+  }
+
+  /** 消费一次翻滚请求（空格 / 翻滚按钮） */
+  public consumeDodge(): boolean {
+    if (this.dodgeQueued) {
+      this.dodgeQueued = false;
+      return true;
+    }
+    return false;
+  }
+
+  /** 翻滚冷却比例 0~1（供按钮 UI 显示，供外部写入） */
+  public dodgeCooldownRatio = 0;
+
+  /* ========== 渲染 ========== */
+
   public renderJoystick(ctx: CanvasRenderingContext2D): void {
-    if (!this.joystickActive) return;
+    this.renderStick(ctx, this.moveStick, 'rgba(80, 250, 123, 0.5)');
+    this.renderStick(ctx, this.aimStick, 'rgba(255, 121, 198, 0.5)');
+  }
+
+  private renderStick(ctx: CanvasRenderingContext2D, s: StickState, accent: string): void {
+    if (!s.active) return;
     ctx.save();
     ctx.beginPath();
-    ctx.arc(this.basePos.x, this.basePos.y, this.maxRadius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+    ctx.arc(s.baseX, s.baseY, this.maxRadius, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(this.stickPos.x, this.stickPos.y, 25, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.arc(s.stickX, s.stickY, 24, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
     ctx.fill();
+    ctx.restore();
+  }
+
+  /** 翻滚按钮（移动端右下角） */
+  public renderDodgeButton(ctx: CanvasRenderingContext2D): void {
+    const { x, y, r } = this.dodgeButton;
+    if (x === 0 && y === 0) return;
+    ctx.save();
+    // 冷却扇形
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.fill();
+    ctx.strokeStyle = this.dodgeCooldownRatio <= 0 ? '#50fa7b' : '#6272a4';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    if (this.dodgeCooldownRatio > 0) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.dodgeCooldownRatio);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fill();
+    }
+    ctx.fillStyle = this.dodgeCooldownRatio <= 0 ? '#50fa7b' : '#9ca3af';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('翻滚', x, y + 5);
     ctx.restore();
   }
 }

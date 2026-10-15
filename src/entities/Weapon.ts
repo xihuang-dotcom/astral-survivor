@@ -1,6 +1,7 @@
 import type { WeaponConfig } from '../config/weapons.js';
 import { Enemy } from './Enemy.js';
 import { Player } from './Player.js';
+import type { InputVector } from '../input/InputManager.js';
 
 export type OnHitCallback = (
   enemy: Enemy,
@@ -9,22 +10,32 @@ export type OnHitCallback = (
   fromY?: number
 ) => void;
 
+/** 瞄准方向：手动武器开火用；null 表示没有开火输入 */
+export type AimDir = InputVector | null;
+
 /**
  * 武器抽象基类
+ * manual=true 的武器（魔法飞弹）只在有瞄准输入时开火，朝瞄准方向发射；
+ * manual=false 的武器（星辰法球、天罚神雷）是被动/自动索敌，保持原行为。
  */
 export abstract class Weapon {
   public readonly config: WeaponConfig;
   public level = 1;
   protected cooldownTimer = 0;
+  /** 手动武器需要瞄准输入才开火 */
+  public readonly manual: boolean;
 
-  constructor(config: WeaponConfig) {
+  constructor(config: WeaponConfig, manual = false) {
     this.config = config;
+    this.manual = manual;
   }
 
-  public update(dt: number, player: Player, enemies: Enemy[]): void {
+  public update(dt: number, player: Player, enemies: Enemy[], aimDir: AimDir = null): void {
+    // 手动武器：没有瞄准输入就不开火
+    if (this.manual && !aimDir) return;
     this.cooldownTimer -= dt;
     if (this.cooldownTimer <= 0) {
-      const fired = this.fire(player, enemies);
+      const fired = this.fire(player, enemies, aimDir);
       if (fired) {
         this.cooldownTimer = this.config.cooldown * this.cooldownScale();
       }
@@ -35,7 +46,7 @@ export abstract class Weapon {
     return Math.max(0.35, 1 - (this.level - 1) * 0.08);
   }
 
-  protected abstract fire(player: Player, enemies: Enemy[]): boolean;
+  protected abstract fire(player: Player, enemies: Enemy[], aimDir: AimDir): boolean;
 
   public abstract updateProjectiles(
     dt: number,
