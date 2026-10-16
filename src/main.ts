@@ -21,4 +21,6 @@ game.scene.register('play', PlayScene);
 // 启动流程：boot 场景初始化后进入 menu 主菜单
 game.scene.start('boot');
 
-(window as any).game = game;
+// 调试挂载：用 globalThis 而非 window——小程序环境没有 window，
+// 直接写 window 会在启动第一行就 ReferenceError（2026-10-16 真机预验发现）
+(globalThis as any).game = game;
