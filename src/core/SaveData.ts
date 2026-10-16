@@ -1,3 +1,5 @@
+import { platform } from '../platform/Platform.js';
+
 export interface PlayerSaveData {
   gold: number;
   unlockedStages: number; // 当前解锁的最大关卡 (1, 2)
@@ -44,7 +46,7 @@ export class SaveManager {
 
   public load(): PlayerSaveData {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = platform.storage.getItem(SAVE_KEY);
       if (raw) {
         return { ...this.getDefaultData(), ...JSON.parse(raw) };
       }
@@ -56,7 +58,7 @@ export class SaveManager {
 
   public save(): void {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+      platform.storage.setItem(SAVE_KEY, JSON.stringify(this.data));
     } catch (e) {
       console.error('保存本地存档失败', e);
     }

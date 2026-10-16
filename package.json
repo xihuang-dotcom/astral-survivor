@@ -1,5 +1,6 @@
 {
-  "name": "glm-newgame",
+  "name": "star-realm-survivors",
+  "description": "星界幸存者 Star Realm Survivors：二次元魔法少女幸存者like割草游戏",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -11,5 +12,8 @@
   "devDependencies": {
     "typescript": "~6.0.2",
     "vite": "^8.3.0"
+  },
+  "dependencies": {
+    "star-realm-survivors": "file:"
   }
 }

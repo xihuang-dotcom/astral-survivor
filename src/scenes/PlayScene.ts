@@ -11,9 +11,9 @@ import { LightningWeapon } from '../entities/LightningWeapon.js';
 import { Spawner } from '../systems/Spawner.js';
 import { ParticleSystem } from '../systems/ParticleSystem.js';
 import { DamageTextPool } from '../utils/DamageText.js';
+import { ObjectPool } from '../utils/ObjectPool.js';
 import { SaveManager } from '../core/SaveData.js';
 import { STAGES, type StageConfig } from '../config/stages.js';
-import { bus } from '../utils/EventEmitter.js';
 
 const PREFIX = 'scene_play_';
 
@@ -35,6 +35,16 @@ export class PlayScene extends Scene {
   private spawner = new Spawner();
   private particles = new ParticleSystem();
   private damageTexts = new DamageTextPool();
+  /** 敌弹对象池：release 时清 dead，保证离屏/命中弹不带状态进池 */
+  private bulletPool = new ObjectPool<EnemyBullet>(
+    EnemyBullet,
+    (b) => {
+      b.dead = true;
+      b.life = 0;
+      b.vx = 0;
+      b.vy = 0;
+    }
+  );
 
   private gameTime = 0;
   private killCount = 0;
@@ -47,6 +57,8 @@ export class PlayScene extends Scene {
   private bossWarningText = '';
   private isVictory = false;
   private gameOver = false;
+  /** 结算是否已兑现（防重复点击刷金币；胜利+50 赏金只发一次） */
+  private claimed = false;
 
   private contactDamageCooldown = 0;
   private isLevelUpPaused = false;
@@ -79,6 +91,7 @@ export class PlayScene extends Scene {
     this.goldGained = 0;
     this.gameOver = false;
     this.isVictory = false;
+    this.claimed = false;
     this.isLevelUpPaused = false;
     this.activeBoss = null;
     this.bossWarningTimer = 0;
@@ -90,7 +103,7 @@ export class PlayScene extends Scene {
   }
 
   private setupInput(): void {
-    bus.on(`${PREFIX}click`, (cx: number, cy: number) => {
+    this.game.bus.on(`${PREFIX}click`, (cx: number, cy: number) => {
       if (this.gameOver || this.isVictory) {
         this.handleGameOverClick(cx, cy);
         return;
@@ -105,11 +118,16 @@ export class PlayScene extends Scene {
     const bx = (window.innerWidth - 180) / 2;
     const by = (window.innerHeight / 2) + 75;
     if (cx >= bx && cx <= bx + 180 && cy >= by && cy <= by + 45) {
-      SaveManager.getInstance().addGold(this.goldGained);
+      if (this.claimed) return;
+      this.claimed = true;
+      // 胜利赏金 +50：与 renderVictory 文案「含通关赏金」兑现一致
+      const payout = this.goldGained + (this.isVictory ? 50 : 0);
+      SaveManager.getInstance().addGold(payout);
       if (this.isVictory) {
         const save = SaveManager.getInstance().data;
-        if (save.unlockedStages < 2) {
-          save.unlockedStages = 2;
+        const next = this.currentStageConfig.id + 1;
+        if (next <= STAGES.length && save.unlockedStages < next) {
+          save.unlockedStages = next;
           SaveManager.getInstance().save();
         }
       }
@@ -235,6 +253,7 @@ export class PlayScene extends Scene {
       dt, this.gameTime,
       this.player.x, this.player.y,
       viewRadius, this.enemies,
+      this.currentStageConfig,
       (bossName) => {
         this.bossWarningTimer = 3.5;
         this.bossWarningText = `⚠️ ${bossName} 降临！⚠️`;
@@ -247,12 +266,14 @@ export class PlayScene extends Scene {
 
     for (const e of this.enemies) e.update(dt, this.player.x, this.player.y);
 
-    // 射手怪发射毒液弹
+    // 射手怪发射毒液弹（走 bulletPool 复用，防每发 new 一次 GC 尖峰）
     for (const e of this.enemies) {
       if (e.wantShoot && !e.dead) {
         e.wantShoot = false;
         const dir = e.shootDir;
-        this.enemyBullets.push(new EnemyBullet(e.x, e.y, dir.x, dir.y));
+        const b = this.bulletPool.acquire();
+        b.reset(e.x, e.y, dir.x, dir.y);
+        this.enemyBullets.push(b);
       }
     }
 
@@ -268,18 +289,20 @@ export class PlayScene extends Scene {
       w.updateProjectiles(dt, this.enemies, this.onEnemyHit);
     }
 
-    // 敌方子弹更新 + 命中判定（翻滚无敌帧可躲）
+    // 敌方子弹更新 + 命中判定（翻滚无敌帧可躲；离场/命中弹回 bulletPool）
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
       const b = this.enemyBullets[i];
       b.update(dt);
       if (b.dead) {
         this.enemyBullets.splice(i, 1);
+        this.bulletPool.release(b);
         continue;
       }
       const d = Math.hypot(b.x - this.player.x, b.y - this.player.y);
       if (d < b.radius + this.player.radius) {
         b.dead = true;
         this.enemyBullets.splice(i, 1);
+        this.bulletPool.release(b);
         if (!this.player.invincible) {
           this.player.hp -= b.damage;
           this.damageTexts.add(this.player.x, this.player.y, `-${b.damage}`, '#a3e635');
@@ -323,6 +346,7 @@ export class PlayScene extends Scene {
       }
       this.particles.emitBurst(e.x, e.y, e.config.color, e.config.isBoss ? 60 : 12, 180, e.config.isBoss ? 6 : 3, 0.6);
       this.enemies.splice(i, 1);
+      this.spawner.releaseEnemy(e);
       this.killCount++;
     }
 

@@ -45,5 +45,7 @@ export class EventEmitter {
   }
 }
 
-/** 全局事件总线单例 */
-export const bus = new EventEmitter();
+/* 全仓事件总线已统一为 Game.bus（Game.ts:27 new 出来的实例），
+ * 各场景经 this.game.bus.on/emit/clear 走 scene_ 前缀隔离。
+ * 此处不再导出全局 bus 单例，防止双总线回潮。如需跨模块事件，一律走 game.bus。
+ * P0-1 (A1) 2026-10-16：确认全仓无 `import { bus }` 残留，旧全局单例已彻底删除。 */

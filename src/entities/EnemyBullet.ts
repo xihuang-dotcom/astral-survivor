@@ -22,6 +22,21 @@ export class EnemyBullet {
     this.life = life;
   }
 
+  /**
+   * 对象池复用入口：acquire 到脏实例后必须调用本方法彻底重填，
+   * 与构造函数同语义（归一化方向、防零向量）。
+   */
+  public reset(x: number, y: number, dirX: number, dirY: number, speed = 220, damage = 8, life = 3): void {
+    this.x = x;
+    this.y = y;
+    const len = Math.hypot(dirX, dirY) || 1;
+    this.vx = (dirX / len) * speed;
+    this.vy = (dirY / len) * speed;
+    this.damage = damage;
+    this.life = life;
+    this.dead = false;
+  }
+
   public update(dt: number): void {
     this.x += this.vx * dt;
     this.y += this.vy * dt;

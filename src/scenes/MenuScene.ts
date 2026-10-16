@@ -106,7 +106,7 @@ export class MenuScene extends Scene {
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 22px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('🌌 星界秘境 (Chrono Survivors)', 20, 38);
+    ctx.fillText('🌌 星界幸存者 Star Realm Survivors', 20, 38);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#f1fa8c';
     ctx.font = 'bold 16px sans-serif';

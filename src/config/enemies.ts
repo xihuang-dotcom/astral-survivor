@@ -107,3 +107,31 @@ export const BOSS_CONFIG: EnemyConfig = {
   isBoss: true,
   behavior: 'chase',
 };
+
+/** 第 2 关 Boss：炽炎狂暴领主（与 stages.ts 中 stage 2 的 bossId 对应） */
+export const BOSS_STAGE2_CONFIG: EnemyConfig = {
+  id: 'boss_inferno',
+  name: '炽炎狂暴领主',
+  color: '#f97362',
+  eyeColor: '#fef08a',
+  radius: 44,
+  hp: 420,
+  speed: 50,
+  damage: 34,
+  expDrop: 80,
+  spawnAfter: 120, // 120 秒登场
+  weight: 0,
+  isBoss: true,
+  behavior: 'chase',
+};
+
+/** Boss 查表：key 为 stages.ts 中 StageConfig.bossId */
+export const BOSSES: Record<string, EnemyConfig> = {
+  [BOSS_CONFIG.id]: BOSS_CONFIG,
+  [BOSS_STAGE2_CONFIG.id]: BOSS_STAGE2_CONFIG,
+};
+
+/** 按 bossId 取 Boss 配置，找不到时回退到一关 Boss（防配表手误导致无 Boss） */
+export function getBossConfig(bossId: string): EnemyConfig {
+  return BOSSES[bossId] ?? BOSS_CONFIG;
+}
