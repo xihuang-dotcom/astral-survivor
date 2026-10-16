@@ -1,4 +1,5 @@
 import type { EnemyConfig } from '../config/enemies.js';
+import { platform } from '../platform/Platform.js';
 
 export class Enemy {
   /** 对象池复用时递增的 id（无需自增生成器） */
@@ -148,7 +149,7 @@ export class Enemy {
       this.y += ny * this.config.speed * dt;
     } else {
       // 合适距离，左右横移走位
-      const t = performance.now() / 1000 + this.id;
+      const t = platform.now() / 1000 + this.id;
       this.x += Math.cos(t * 1.5) * this.config.speed * 0.7 * dt;
       this.y += ny * this.config.speed * 0.2 * dt;
     }

@@ -1,4 +1,5 @@
 import { Scene } from '../core/Scene.js';
+import { platform } from '../platform/Platform.js';
 
 export class BootScene extends Scene {
   public readonly sceneName = 'boot';
@@ -14,12 +15,12 @@ export class BootScene extends Scene {
 
   public render(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#282a36';
-    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
 
     ctx.fillStyle = '#f8f8f2';
     ctx.font = '24px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('游戏加载中...', window.innerWidth / 2, window.innerHeight / 2);
+    ctx.fillText('游戏加载中...', platform.screenWidth() / 2, platform.screenHeight() / 2);
   }
 
   public destroy(): void {

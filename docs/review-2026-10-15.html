@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>星界幸存者 · 完备性审查报告 2026-10-15</title>
+<style>
+body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:#f7f7fb;color:#222;margin:0;padding:32px;line-height:1.7}
+.wrap{max-width:960px;margin:0 auto;background:#fff;border:1px solid #e5e5ef;border-radius:12px;padding:32px 36px}
+h1{font-size:24px;margin:0 0 8px}h2{font-size:19px;margin-top:32px;border-left:4px solid #bd93f9;padding-left:10px}h3{font-size:16px;margin-top:20px}
+.meta{color:#666;font-size:13px;background:#f4f4fa;padding:10px 14px;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin:12px 0}
+th,td{border:1px solid #e3e3ec;padding:8px 10px;vertical-align:top;text-align:left}
+th{background:#f1effc}code{background:#f3f3f7;padding:1px 6px;border-radius:4px;font-size:12.5px}
+.badge{display:inline-block;padding:1px 10px;border-radius:20px;font-size:12px;color:#fff}
+.s{background:#e5484d}.m{background:#e2a63d}.n{background:#8a8f9e}
+.tip{background:#fffbe8;border:1px solid #f0df9a;padding:12px 14px;border-radius:8px;font-size:14px}
+ol li{margin:6px 0}
+</style></head><body><div class="wrap">
+<h1>🌌 星界幸存者 Star Realm Survivors · 完备性审查报告</h1>
+<div class="meta">日期 2026-10-15 ｜ 基线 ddd7bbe feat combat rework ＋ 3 个未提交小改动 ｜ 构建 npm run build 一次通过（33 modules，退出码 0）｜ 只读审查，未改源码</div>
+<div class="tip"><b>结论先行：</b>游戏能跑、能打、能结算，战斗重做（双摇杆＋翻滚＋聪明敌人）已落地。但有 <b>3 个严重级 bug 必须先修</b>：双事件总线导致进出战斗订阅泄漏、结算金币可重复刷、怪潮无上限＋对象池闲置导致手机越玩越卡。修完这 3 个再谈手感调优。</div>
+<h2>1. 技术栈与目录结构</h2>
+<p>Vite 8.3.4 ＋ TypeScript ~6.0.2（ES2023 / bundler / noEmit）＋ Canvas 2D 手写引擎，无框架、无后端、无测试。存档走 <code>localStorage</code>（key <code>glm_game_save_v1</code>）。运行链 <code>main.ts → Game → BootScene(100ms) → MenuScene → PlayScene</code>，主循环 requestAnimationFrame，dt 上限 0.1s，DPR 自适应。</p>
+<p>目录 31 文件：<code>core/</code>（Game/Scene/SceneManager/Camera/GameContext/SaveData）、<code>scenes/</code>（Boot/Menu/Play，Play 约 20KB 最大）、<code>entities/</code>（Player/Enemy/dasher·archer·orbiter/EnemyBullet/手动魔法飞弹/被动法球/被动神雷/ExpGem/GoldCoin）、<code>input/</code> 双摇杆、<code>systems/</code>（Spawner/ParticleSystem）、<code>utils/</code>（EventEmitter/ObjectPool 闲置/DamageText）、<code>config/</code>（enemies/weapons/stages/skins/GameConfig）。</p>
+<h2>2. 问题清单</h2>
+<h3><span class="badge s">严重</span> 不修不能发版</h3>
+<table><tr><th>#</th><th>文件:行号</th><th>现象 / 根因 / 修法</th></tr>
+<tr><td>S1</td><td><code>PlayScene.ts:16,92-93</code>＋<code>EventEmitter.ts:49</code>＋<code>Scene.ts:25-28</code></td><td>每次进战斗升级/结算点击翻倍。Play 用全局 bus 单例、Menu 用 game.bus，cleanup 只清 game.bus，scene_play_click 永不清除。→ 统一只用 game.bus，删全局单例。</td></tr>
+<tr><td>S2</td><td><code>PlayScene.ts:104-118</code>＋<code>Game.ts:67-75</code></td><td>结算 click＋touchend 双通道可重复 addGold；胜利文案写+50 赏金代码没发。→ 结算加 claimed 一次性锁；胜利补 +50 或改文案。</td></tr>
+<tr><td>S3</td><td><code>Spawner.ts:47-50,53-60</code>＋<code>ObjectPool.ts</code></td><td>怪/子弹/粒子全 new＋splice，ObjectPool 闲置，手机后期卡死。生成数无上限。→ 同屏上限 120＋全部走对象池。</td></tr></table>
+<h3><span class="badge m">中等</span> P1 修</h3>
+<table><tr><th>#</th><th>文件</th><th>说明</th></tr>
+<tr><td>M1</td><td><code>ExpGem.ts:29-41</code> / <code>GoldCoin.ts:22-33</code></td><td>dist=0 时 dx/dist=NaN 宝石飞丢。dist&lt;0.001 直接拾取。</td></tr>
+<tr><td>M2</td><td><code>PlayScene.ts:362-365</code></td><td>Boss 死与玩家死同帧胜负互盖。按胜利优先＋原子结算。</td></tr>
+<tr><td>M3</td><td><code>stages.ts:19-26</code>＋<code>Spawner.ts:19-24</code></td><td>第 2 关选了白选，Boss 写死 BOSS_CONFIG。按关卡表驱动 Boss。</td></tr>
+<tr><td>M4</td><td><code>SaveData.ts:45-55</code></td><td>改 localStorage 刷金币。读档校验＋钳制＋版本号迁移。</td></tr>
+<tr><td>M5</td><td><code>Game.ts:56-64</code></td><td>pause/resume 无人调用，升级是假暂停。统一走真暂停。</td></tr>
+<tr><td>M6</td><td><code>InputManager.ts:72-85</code></td><td>destroy 靠重新 query 找不到 canvas。构造存引用＋切换时调 destroy。</td></tr>
+<tr><td>M7</td><td><code>OrbitalWeapon.ts:30-36</code></td><td>重写 update 丢参数、不走冷却。走统一 fire 节拍或注释豁免。</td></tr>
+<tr><td>M8</td><td>工程缺件</td><td>无测试/README/暂停菜单/音频。补 README＋烟雾清单优先。</td></tr></table>
+<h3><span class="badge n">轻微</span> 顺手修</h3>
+<p>N1 <code>SceneManager.currentScene</code> 私有被 as any 强访 → 加公开 getter ｜ N2 BootScene setTimeout 未取消 → destroy 里 clear ｜ N3 GameConfig.debug 常开 ｜ N4 雷击每帧 random 不可复现 ｜ N5 升级 sort 洗牌有偏 → Fisher-Yates ｜ N6 根目录两份 dsh 对话未入库、第二个文件名含顿号乱码 → 挪入 docs 并改英文名。</p>
+<h2>3. 修复步骤（按优先级）</h2>
+<ol><li><b>P0 今天：</b>S1 双总线统一 → S2 结算锁＋赏金对账 → S3 怪上限＋池化，每修一个 npm run build 一次。</li>
+<li><b>P1 本周：</b>M1 除零 → M2 胜负 → M3 双关 Boss → M4 存档校验 → M5 真暂停 → M6 输入清理 → M7 法球节拍 → README＋烟雾清单。</li>
+<li><b>P2 打磨：</b>音频、难度曲线、数值对齐、洗牌算法、文件名整理。</li></ol>
+<h2>4. 验证与衔接</h2>
+<p>迁移 robocopy（排除 node_modules/dist），git 历史完整，ddd7bbe 与 3 改动两边一致。构建 tsc＋vite build，dist/index-C-swb22Z.js 44.69KB，退出码 0。下一步等你拍板：A 只看报告不动代码 / B 按 P0 动刀（先列文件＋风险，你点头再写）。</p>
+</div></body></html>

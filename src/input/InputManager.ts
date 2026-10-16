@@ -1,3 +1,5 @@
+import { platform } from '../platform/Platform.js';
+
 export interface InputVector {
   x: number;
   y: number;
@@ -17,7 +19,6 @@ interface StickState {
 function makeStick(): StickState {
   return { active: false, touchId: null, baseX: 0, baseY: 0, stickX: 0, stickY: 0, vecX: 0, vecY: 0 };
 }
-
 /**
  * 双摇杆输入管理器（移动端优先）
  * 左半屏触摸 = 移动摇杆，右半屏触摸 = 瞄准/开火摇杆（推住才开火）
@@ -64,12 +65,16 @@ export class InputManager {
   };
 
   constructor(canvas: HTMLCanvasElement) {
-    this.setupKeyboard();
+    // 键盘/鼠标是 PC 专属通道，小程序无物理键且触摸走 canvas 组件，不注册
+    if (!platform.isMini) {
+      this.setupKeyboard();
+      this.setupMouse(canvas);
+    }
     this.setupTouch(canvas);
-    this.setupMouse(canvas);
   }
 
   public destroy(): void {
+    if (platform.isMini) return;
     window.removeEventListener('keydown', this.boundKeyDown);
     window.removeEventListener('keyup', this.boundKeyUp);
     const c = this.canvas;
@@ -105,7 +110,7 @@ export class InputManager {
   /* ========== 触摸：左右半屏分流 ========== */
 
   private pickStick(clientX: number): StickState {
-    return clientX < window.innerWidth / 2 ? this.moveStick : this.aimStick;
+    return clientX < platform.screenWidth() / 2 ? this.moveStick : this.aimStick;
   }
 
   private startStick(s: StickState, id: number, x: number, y: number): void {

@@ -2,6 +2,8 @@
  * 游戏全局配置单例
  * 负责画布尺寸计算、游戏基础速率和调试模式设置
  */
+import { platform } from '../platform/Platform.js';
+
 export class GameConfig {
   private static instance: GameConfig;
 
@@ -17,7 +19,7 @@ export class GameConfig {
 
   private constructor() {
     this.updateDimensions();
-    window.addEventListener('resize', () => this.updateDimensions());
+    platform.onScreenResize(() => this.updateDimensions());
   }
 
   public static getInstance(): GameConfig {
@@ -31,7 +33,7 @@ export class GameConfig {
    * 动态适配移动端全屏视口
    */
   public updateDimensions(): void {
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
+    this.width = platform.screenWidth();
+    this.height = platform.screenHeight();
   }
 }

@@ -2,6 +2,7 @@ import { Weapon, type AimDir } from './Weapon.js';
 import { Enemy } from './Enemy.js';
 import { Player } from './Player.js';
 import { WEAPON_TYPES } from '../config/weapons.js';
+import { platform } from '../platform/Platform.js';
 
 interface SphereHitRecord {
   lastHitTime: number;
@@ -44,7 +45,7 @@ export class OrbitalWeapon extends Weapon {
 
     const count = this.config.projectileCount + Math.floor((this.level - 1) / 2);
     const radius = this.config.range + (this.level - 1) * 6;
-    const now = performance.now();
+    const now = platform.now();
     const sphereRadius = 8;
     const px = this.playerRef.x;
     const py = this.playerRef.y;

@@ -13,6 +13,7 @@ import { ParticleSystem } from '../systems/ParticleSystem.js';
 import { DamageTextPool } from '../utils/DamageText.js';
 import { ObjectPool } from '../utils/ObjectPool.js';
 import { SaveManager } from '../core/SaveData.js';
+import { platform } from '../platform/Platform.js';
 import { STAGES, type StageConfig } from '../config/stages.js';
 
 const PREFIX = 'scene_play_';
@@ -115,8 +116,8 @@ export class PlayScene extends Scene {
   }
 
   private handleGameOverClick(cx: number, cy: number): void {
-    const bx = (window.innerWidth - 180) / 2;
-    const by = (window.innerHeight / 2) + 75;
+    const bx = (platform.screenWidth() - 180) / 2;
+    const by = (platform.screenHeight() / 2) + 75;
     if (cx >= bx && cx <= bx + 180 && cy >= by && cy <= by + 45) {
       if (this.claimed) return;
       this.claimed = true;
@@ -136,12 +137,12 @@ export class PlayScene extends Scene {
   }
 
   private handleUpgradeClick(cx: number, cy: number): void {
-    const cardWidth = Math.min(340, window.innerWidth * 0.88);
+    const cardWidth = Math.min(340, platform.screenWidth() * 0.88);
     const cardHeight = 72;
-    const startY = (window.innerHeight - this.upgradeOptions.length * (cardHeight + 16)) / 2;
+    const startY = (platform.screenHeight() - this.upgradeOptions.length * (cardHeight + 16)) / 2;
 
     for (let i = 0; i < this.upgradeOptions.length; i++) {
-      const px = (window.innerWidth - cardWidth) / 2;
+      const px = (platform.screenWidth() - cardWidth) / 2;
       const py = startY + i * (cardHeight + 16);
       if (cx >= px && cx <= px + cardWidth && cy >= py && cy <= py + cardHeight) {
         this.upgradeOptions[i].apply();
@@ -240,15 +241,15 @@ export class PlayScene extends Scene {
     }
     // 翻滚按钮定位右下角 + 冷却同步
     this.game.input.dodgeButton = {
-      x: window.innerWidth - 70,
-      y: window.innerHeight - 90,
+      x: platform.screenWidth() - 70,
+      y: platform.screenHeight() - 90,
       r: 40,
     };
     this.game.input.dodgeCooldownRatio = Math.max(0, this.player.dodgeCooldown / this.player.dodgeCooldownMax);
 
     this.game.camera.update(dt);
 
-    const viewRadius = Math.hypot(window.innerWidth, window.innerHeight) / 2;
+    const viewRadius = Math.hypot(platform.screenWidth(), platform.screenHeight()) / 2;
     this.spawner.update(
       dt, this.gameTime,
       this.player.x, this.player.y,
@@ -421,17 +422,17 @@ export class PlayScene extends Scene {
   /* ---------- 渲染私有方法 ---------- */
   private renderGround(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
     ctx.fillStyle = this.currentStageConfig.themeColor;
-    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
     const gridSize = 64;
     ctx.save();
     ctx.strokeStyle = this.currentStageConfig.gridColor;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = -(camX % gridSize); x < window.innerWidth; x += gridSize) {
-      ctx.moveTo(x, 0); ctx.lineTo(x, window.innerHeight);
+    for (let x = -(camX % gridSize); x < platform.screenWidth(); x += gridSize) {
+      ctx.moveTo(x, 0); ctx.lineTo(x, platform.screenHeight());
     }
-    for (let y = -(camY % gridSize); y < window.innerHeight; y += gridSize) {
-      ctx.moveTo(0, y); ctx.lineTo(window.innerWidth, y);
+    for (let y = -(camY % gridSize); y < platform.screenHeight(); y += gridSize) {
+      ctx.moveTo(0, y); ctx.lineTo(platform.screenWidth(), y);
     }
     ctx.stroke();
     ctx.restore();
@@ -442,13 +443,13 @@ export class PlayScene extends Scene {
     const minutes = Math.floor(this.gameTime / 60).toString().padStart(2, '0');
     const seconds = Math.floor(this.gameTime % 60).toString().padStart(2, '0');
     ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(`${minutes}:${seconds}`, window.innerWidth / 2, 34);
+    ctx.fillText(`${minutes}:${seconds}`, platform.screenWidth() / 2, 34);
     ctx.font = '12px sans-serif'; ctx.fillStyle = '#8be9fd';
-    ctx.fillText(this.currentStageConfig.name, window.innerWidth / 2, 52);
+    ctx.fillText(this.currentStageConfig.name, platform.screenWidth() / 2, 52);
 
-    const expBarWidth = Math.min(480, window.innerWidth * 0.75);
+    const expBarWidth = Math.min(480, platform.screenWidth() * 0.75);
     const expBarHeight = 8;
-    const expBarX = (window.innerWidth - expBarWidth) / 2;
+    const expBarX = (platform.screenWidth() - expBarWidth) / 2;
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(expBarX, 58, expBarWidth, expBarHeight);
     ctx.fillStyle = '#50fa7b';
     ctx.fillRect(expBarX, 58, expBarWidth * Math.min(1, this.player.exp / this.player.nextLevelExp), expBarHeight);
@@ -457,8 +458,8 @@ export class PlayScene extends Scene {
     ctx.fillText(`Lv.${this.player.level}`, expBarX, 52);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#f1fa8c'; ctx.fillText(`💰 收益: ${this.goldGained}`, window.innerWidth - 16, 26);
-    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillText(`击杀: ${this.killCount}`, window.innerWidth - 16, 44);
+    ctx.fillStyle = '#f1fa8c'; ctx.fillText(`💰 收益: ${this.goldGained}`, platform.screenWidth() - 16, 26);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillText(`击杀: ${this.killCount}`, platform.screenWidth() - 16, 44);
     ctx.restore();
   }
 
@@ -467,12 +468,12 @@ export class PlayScene extends Scene {
     if (this.bossWarningTimer > 0) {
       const alpha = 0.5 + Math.sin(this.gameTime * 12) * 0.5;
       ctx.fillStyle = `rgba(255, 85, 85, ${alpha * 0.9})`; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(this.bossWarningText, window.innerWidth / 2, 95);
+      ctx.fillText(this.bossWarningText, platform.screenWidth() / 2, 95);
     }
     if (this.activeBoss) {
-      const bw = Math.min(400, window.innerWidth * 0.85);
+      const bw = Math.min(400, platform.screenWidth() * 0.85);
       const bh = 14;
-      const bx = (window.innerWidth - bw) / 2;
+      const bx = (platform.screenWidth() - bw) / 2;
       const by = 80;
       ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
       ctx.fillStyle = '#ff5555';
@@ -480,7 +481,7 @@ export class PlayScene extends Scene {
       ctx.strokeStyle = '#bd93f9'; ctx.lineWidth = 1.5; ctx.strokeRect(bx - 2, by - 2, bw + 4, bh + 4);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(`${this.activeBoss.config.name} (${this.activeBoss.hp}/${this.activeBoss.maxHp})`, window.innerWidth / 2, by + 11);
+      ctx.fillText(`${this.activeBoss.config.name} (${this.activeBoss.hp}/${this.activeBoss.maxHp})`, platform.screenWidth() / 2, by + 11);
     }
     ctx.restore();
   }
@@ -488,14 +489,14 @@ export class PlayScene extends Scene {
   private renderUpgradeModal(ctx: CanvasRenderingContext2D): void {
     ctx.save();
     ctx.fillStyle = 'rgba(15, 16, 22, 0.78)';
-    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
     ctx.fillStyle = '#f1fa8c'; ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('✨ 领 悟 星 辰！ ✨', window.innerWidth / 2, window.innerHeight / 2 - 145);
+    ctx.fillText('✨ 领 悟 星 辰！ ✨', platform.screenWidth() / 2, platform.screenHeight() / 2 - 145);
 
-    const cw = Math.min(340, window.innerWidth * 0.88), ch = 72;
-    const startY = (window.innerHeight - this.upgradeOptions.length * (ch + 16)) / 2;
+    const cw = Math.min(340, platform.screenWidth() * 0.88), ch = 72;
+    const startY = (platform.screenHeight() - this.upgradeOptions.length * (ch + 16)) / 2;
     this.upgradeOptions.forEach((opt, i) => {
-      const cx = (window.innerWidth - cw) / 2, cy = startY + i * (ch + 16);
+      const cx = (platform.screenWidth() - cw) / 2, cy = startY + i * (ch + 16);
       ctx.fillStyle = '#21222c'; ctx.fillRect(cx, cy, cw, ch);
       ctx.strokeStyle = '#bd93f9'; ctx.lineWidth = 2; ctx.strokeRect(cx, cy, cw, ch);
       ctx.fillStyle = '#50fa7b'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'left';
@@ -508,35 +509,35 @@ export class PlayScene extends Scene {
 
   private renderGameOver(ctx: CanvasRenderingContext2D): void {
     ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
     ctx.fillStyle = '#ff5555'; ctx.font = 'bold 38px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('战 斗 结 束', window.innerWidth / 2, window.innerHeight / 2 - 40);
+    ctx.fillText('战 斗 结 束', platform.screenWidth() / 2, platform.screenHeight() / 2 - 40);
     const min = Math.floor(this.gameTime / 60).toString().padStart(2, '0');
     const sec = Math.floor(this.gameTime % 60).toString().padStart(2, '0');
     ctx.fillStyle = '#f8f8f2'; ctx.font = '16px sans-serif';
-    ctx.fillText(`存活: ${min}:${sec}   击杀: ${this.killCount}   金币: +${this.goldGained} 💰`, window.innerWidth / 2, window.innerHeight / 2 + 10);
-    ctx.fillText(`最终等级: Lv.${this.player.level}`, window.innerWidth / 2, window.innerHeight / 2 + 36);
+    ctx.fillText(`存活: ${min}:${sec}   击杀: ${this.killCount}   金币: +${this.goldGained} 💰`, platform.screenWidth() / 2, platform.screenHeight() / 2 + 10);
+    ctx.fillText(`最终等级: Lv.${this.player.level}`, platform.screenWidth() / 2, platform.screenHeight() / 2 + 36);
     ctx.fillStyle = '#6272a4'; ctx.font = '14px sans-serif';
-    ctx.fillText('点击按钮返回主页', window.innerWidth / 2, window.innerHeight / 2 + 65);
+    ctx.fillText('点击按钮返回主页', platform.screenWidth() / 2, platform.screenHeight() / 2 + 65);
     this.renderReturnBtn(ctx, '返回星界主页');
     ctx.restore();
   }
 
   private renderVictory(ctx: CanvasRenderingContext2D): void {
     ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)'; ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)'; ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
     ctx.fillStyle = '#50fa7b'; ctx.font = 'bold 40px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('🎉 秘 境 胜 利 🎉', window.innerWidth / 2, window.innerHeight / 2 - 45);
+    ctx.fillText('🎉 秘 境 胜 利 🎉', platform.screenWidth() / 2, platform.screenHeight() / 2 - 45);
     ctx.fillStyle = '#f1fa8c'; ctx.font = '18px sans-serif';
-    ctx.fillText(`成功斩杀首领！收获金币: +${this.goldGained + 50} 💰（含通关赏金）`, window.innerWidth / 2, window.innerHeight / 2 + 5);
+    ctx.fillText(`成功斩杀首领！收获金币: +${this.goldGained + 50} 💰（含通关赏金）`, platform.screenWidth() / 2, platform.screenHeight() / 2 + 5);
     ctx.fillStyle = '#8be9fd'; ctx.font = '14px sans-serif';
-    ctx.fillText('新探索关卡已解锁！', window.innerWidth / 2, window.innerHeight / 2 + 35);
+    ctx.fillText('新探索关卡已解锁！', platform.screenWidth() / 2, platform.screenHeight() / 2 + 35);
     this.renderReturnBtn(ctx, '凯旋归来（返回主页）');
     ctx.restore();
   }
 
   private renderReturnBtn(ctx: CanvasRenderingContext2D, text: string): void {
-    const w = 180, h = 45, bx = (window.innerWidth - w) / 2, by = window.innerHeight / 2 + 75;
+    const w = 180, h = 45, bx = (platform.screenWidth() - w) / 2, by = platform.screenHeight() / 2 + 75;
     ctx.fillStyle = '#bd93f9'; ctx.fillRect(bx, by, w, h);
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.strokeRect(bx, by, w, h);
     ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';

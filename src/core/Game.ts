@@ -4,6 +4,7 @@ import { InputManager } from '../input/InputManager.js';
 import { Camera } from './Camera.js';
 import { EventEmitter } from '../utils/EventEmitter.js';
 import { GameContext } from './GameContext.js';
+import { platform } from '../platform/Platform.js';
 
 export class Game {
   public canvas: HTMLCanvasElement;
@@ -19,19 +20,26 @@ export class Game {
 
   private lastTime = 0;
   private isRunning = false;
-  /** DPR 物理像素比例 */
-  private dpr = window.devicePixelRatio || 1;
+  /** DPR 物理像素比例（小程序为 1，无需高清缩放） */
+  private dpr = platform.pixelRatio();
 
   constructor(config: GameConfig) {
     this.config = config;
     this.bus = new EventEmitter();
     this.context = new GameContext();
 
-    let canvas = document.querySelector<HTMLCanvasElement>('#game-canvas');
+    // 画布获取：小程序由小游戏框架托管（GameGlobal.canvas），网页走 DOM
+    let canvas: HTMLCanvasElement | null = null;
+    if (platform.isMini) {
+      canvas = ((globalThis as any).GameGlobal?.canvas as HTMLCanvasElement) ?? null;
+    }
+    if (!canvas) {
+      canvas = document.querySelector<HTMLCanvasElement>('#game-canvas');
+    }
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.id = 'game-canvas';
-      document.body.appendChild(canvas);
+      platform.mountCanvas(canvas);
     }
     this.canvas = canvas;
 
@@ -39,11 +47,12 @@ export class Game {
     if (!ctx) throw new Error('无法初始化 Canvas 2D 上下文');
     this.ctx = ctx;
 
+    platform.mountCanvas(canvas);
     this.bindResize(false);
 
     this.scene = new SceneManager(this);
     this.input = new InputManager(this.canvas);
-    this.camera = new Camera(window.innerWidth, window.innerHeight);
+    this.camera = new Camera(platform.screenWidth(), platform.screenHeight());
 
     this.bindResize(true);
     this.bindClicks();
@@ -59,19 +68,23 @@ export class Game {
 
   public resume(): void {
     this.isRunning = true;
-    this.lastTime = performance.now();
-    requestAnimationFrame((t) => this.loop(t));
+    this.lastTime = platform.now();
+    platform.requestFrame((t) => this.loop(t));
   }
 
   /* ========== 统一点击事件（非 canvas 摇杆） ========== */
   private bindClicks(): void {
-    window.addEventListener('click', (e) => {
+    // 监听 canvas 而非 window：小程序没有 window，platform.addGlobalListener 在 mini 端
+    // 是 no-op（菜单点击会全废，即验证清单里的 L1）；canvas 则两条路都通——
+    // 网页：鼠标 click + 触摸 touchend 直达 canvas（canvas 为 100vw/100vh 全屏）；
+    // 小程序：触摸由 miniprogram/game.js 桥接后同样派发到 canvas。
+    // MenuScene/PlayScene 的 scene_*_click 零改动。
+    this.canvas.addEventListener('click', (e) => {
       this.emitSceneClick(e.clientX, e.clientY);
     });
-    window.addEventListener('touchend', (e) => {
-      if (e.changedTouches.length > 0) {
-        this.emitSceneClick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
-      }
+    this.canvas.addEventListener('touchend', (e) => {
+      const t = e.changedTouches?.[0];
+      if (t) this.emitSceneClick(t.clientX, t.clientY);
     });
   }
 
@@ -85,33 +98,41 @@ export class Game {
 
   /* ========== DPR 高清屏自适应 ========== */
 
+  /** 逻辑视口宽高（CSS 像素），走 Platform 屏蔽端差异 */
+  private get viewW(): number {
+    return platform.screenWidth();
+  }
+  private get viewH(): number {
+    return platform.screenHeight();
+  }
+
   private bindResize(applyCamera = false): void {
     const doResize = () => {
-      this.dpr = window.devicePixelRatio || 1;
-      this.canvas.width = window.innerWidth * this.dpr;
-      this.canvas.height = window.innerHeight * this.dpr;
-      this.canvas.style.width = `${window.innerWidth}px`;
-      this.canvas.style.height = `${window.innerHeight}px`;
+      this.dpr = platform.pixelRatio();
+      this.canvas.width = this.viewW * this.dpr;
+      this.canvas.height = this.viewH * this.dpr;
+      this.canvas.style.width = `${this.viewW}px`;
+      this.canvas.style.height = `${this.viewH}px`;
 
       // 每次先归一化变换（防止多次 resize 叠加）
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
       // camera 可能尚未创建（构造早期只做 canvas 尺寸初始化）
       if (applyCamera) {
-        this.camera.resize(window.innerWidth, window.innerHeight);
+        this.camera.resize(this.viewW, this.viewH);
       }
     };
 
     doResize();
-    window.addEventListener('resize', doResize);
+    platform.onScreenResize(doResize);
   }
 
   /* ========== 主循环 ========== */
 
   private startLoop(): void {
     this.isRunning = true;
-    this.lastTime = performance.now();
-    requestAnimationFrame((t) => this.loop(t));
+    this.lastTime = platform.now();
+    platform.requestFrame((t) => this.loop(t));
   }
 
   private loop(currentTime: number): void {
@@ -125,12 +146,12 @@ export class Game {
 
     // 画面重置与渲染
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    this.ctx.clearRect(0, 0, this.viewW, this.viewH);
     this.scene.render(this.ctx);
 
     // 全局 UI（虚拟摇杆等）
     this.input.renderJoystick(this.ctx);
 
-    requestAnimationFrame((t) => this.loop(t));
+    platform.requestFrame((t) => this.loop(t));
   }
 }

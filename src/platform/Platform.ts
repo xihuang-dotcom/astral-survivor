@@ -21,6 +21,17 @@ export interface Platform {
   now(): number;
   /** 轻震动反馈（小程序 wx.vibrateShort，网页空实现） */
   vibrateShort(): void;
+  /** 屏幕尺寸（CSS 像素）。小程序用 wx.getWindowInfo，网页用 window.innerWidth/Height */
+  screenWidth(): number;
+  screenHeight(): number;
+  /** 屏幕尺寸变化回调（小程序无 window.resize，靠 wx.onWindowResize） */
+  onScreenResize(cb: () => void): void;
+  /** 设备像素比（小程序默认 1，无需 DPR 缩放） */
+  pixelRatio(): number;
+  /** 创建主画布挂载容器。网页用 document.body；小程序需业务层提供 canvas 节点 */
+  mountCanvas(canvas: HTMLCanvasElement): void;
+  /** 帧循环调度（小程序无 requestAnimationFrame，用 setInterval 16ms 兜底） */
+  requestFrame(cb: (t: number) => void): void;
 }
 
 /** 网页实现：localStorage + performance.now */
@@ -48,6 +59,24 @@ class WebPlatform implements Platform {
   }
   public vibrateShort(): void {
     // 网页无统一震动 API，保持空实现
+  }
+  public screenWidth(): number {
+    return window.innerWidth;
+  }
+  public screenHeight(): number {
+    return window.innerHeight;
+  }
+  public onScreenResize(cb: () => void): void {
+    window.addEventListener('resize', cb);
+  }
+  public pixelRatio(): number {
+    return window.devicePixelRatio || 1;
+  }
+  public mountCanvas(canvas: HTMLCanvasElement): void {
+    document.body.appendChild(canvas);
+  }
+  public requestFrame(cb: (t: number) => void): void {
+    requestAnimationFrame(cb);
   }
 }
 
@@ -85,6 +114,42 @@ class MiniPlatform implements Platform {
       this.wxApi()?.vibrateShort?.({ type: 'light' });
     } catch {
       // 忽略无震动能力的环境
+    }
+  }
+  public screenWidth(): number {
+    try {
+      return this.wxApi()?.getWindowInfo?.().windowWidth ?? 375;
+    } catch {
+      return 375;
+    }
+  }
+  public screenHeight(): number {
+    try {
+      return this.wxApi()?.getWindowInfo?.().windowHeight ?? 667;
+    } catch {
+      return 667;
+    }
+  }
+  public onScreenResize(cb: () => void): void {
+    try {
+      this.wxApi()?.onWindowResize?.(cb);
+    } catch {
+      // 旧版基础库无此 API 时静默降级：小游戏横竖屏切换本就少见
+    }
+  }
+  public pixelRatio(): number {
+    return 1;
+  }
+  public mountCanvas(_canvas: HTMLCanvasElement): void {
+    // 小程序画布由 game.json/game.js 框架托管（见 miniprogram/ 目录说明），此处 no-op
+  }
+  public requestFrame(cb: (t: number) => void): void {
+    // 小游戏有 requestAnimationFrame（与网页同签名），优先用；没有则 setInterval 兜底
+    const g = globalThis as any;
+    if (typeof g.requestAnimationFrame === 'function') {
+      g.requestAnimationFrame(cb);
+    } else {
+      setTimeout(() => cb(Date.now()), 16);
     }
   }
 }

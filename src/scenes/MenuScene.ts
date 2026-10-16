@@ -1,5 +1,6 @@
 import { Scene } from '../core/Scene.js';
 import { SaveManager } from '../core/SaveData.js';
+import { platform } from '../platform/Platform.js';
 import { SKINS } from '../config/skins.js';
 import { STAGES } from '../config/stages.js';
 
@@ -26,7 +27,7 @@ export class MenuScene extends Scene {
     const save = saveMgr.data;
 
     // 顶部导航栏切换
-    const tabY = 60, tabWidth = 90, tabStartX = window.innerWidth / 2 - 145;
+    const tabY = 60, tabWidth = 90, tabStartX = platform.screenWidth() / 2 - 145;
     const tabs: Tab[] = ['battle', 'shop', 'skins'];
     for (let i = 0; i < tabs.length; i++) {
       const tx = tabStartX + i * (tabWidth + 10);
@@ -39,14 +40,14 @@ export class MenuScene extends Scene {
     // 1. 出击页：选关卡 + 开始战斗
     if (this.currentTab === 'battle') {
       const sw = 200, sh = 50;
-      const sx = (window.innerWidth - sw) / 2, sy = window.innerHeight - 100;
+      const sx = (platform.screenWidth() - sw) / 2, sy = platform.screenHeight() - 100;
       if (cx >= sx && cx <= sx + sw && cy >= sy && cy <= sy + sh) {
         this.game.context.selectedStageId = this.selectedStage;
         this.game.scene.start('play');
         return;
       }
       const cW = 160, cH = 90;
-      const startX = (window.innerWidth - (STAGES.length * (cW + 16) - 16)) / 2;
+      const startX = (platform.screenWidth() - (STAGES.length * (cW + 16) - 16)) / 2;
       const cardY = 175;
       STAGES.forEach((stage, idx) => {
         const rx = startX + idx * (cW + 16);
@@ -62,9 +63,9 @@ export class MenuScene extends Scene {
         { key: 'vitality', cost: (save.talents.vitality + 1) * 30 },
         { key: 'agility', cost: (save.talents.agility + 1) * 30 },
       ] as const;
-      const rw = Math.min(360, window.innerWidth * 0.9), rh = 64, sy = 140;
+      const rw = Math.min(360, platform.screenWidth() * 0.9), rh = 64, sy = 140;
       items.forEach((t, idx) => {
-        const ry = sy + idx * (rh + 16), rx = (window.innerWidth - rw) / 2;
+        const ry = sy + idx * (rh + 16), rx = (platform.screenWidth() - rw) / 2;
         const bw = 80, bx = rx + rw - bw - 12, by = ry + 16, bh = 32;
         if (cx >= bx && cx <= bx + bw && cy >= by && cy <= by + bh && save.gold >= t.cost) {
           save.gold -= t.cost;
@@ -75,9 +76,9 @@ export class MenuScene extends Scene {
     }
     // 3. 霓裳衣橱：皮肤购买 / 装配
     else if (this.currentTab === 'skins') {
-      const slw = Math.min(360, window.innerWidth * 0.9), slh = 75, sy = 130;
+      const slw = Math.min(360, platform.screenWidth() * 0.9), slh = 75, sy = 130;
       Object.values(SKINS).forEach((skin, idx) => {
-        const slx = (window.innerWidth - slw) / 2;
+        const slx = (platform.screenWidth() - slw) / 2;
         const sry = sy + idx * (slh + 14);
         const bw = 75, bx = slx + slw - bw - 14, by = sry + 22, bh = 30;
         if (cx >= bx && cx <= bx + bw && cy >= by && cy <= by + bh) {
@@ -101,7 +102,7 @@ export class MenuScene extends Scene {
   public render(ctx: CanvasRenderingContext2D): void {
     const save = SaveManager.getInstance().data;
     ctx.fillStyle = '#14151b';
-    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
 
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 22px "Segoe UI", sans-serif';
@@ -110,7 +111,7 @@ export class MenuScene extends Scene {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#f1fa8c';
     ctx.font = 'bold 16px sans-serif';
-    ctx.fillText(`💰 金币: ${save.gold}`, window.innerWidth - 20, 38);
+    ctx.fillText(`💰 金币: ${save.gold}`, platform.screenWidth() - 20, 38);
 
     this.renderTabs(ctx);
     if (this.currentTab === 'battle') this.renderBattleTab(ctx);
@@ -119,7 +120,7 @@ export class MenuScene extends Scene {
   }
 
   private renderTabs(ctx: CanvasRenderingContext2D): void {
-    const tabY = 60, tw = 90, sx0 = window.innerWidth / 2 - 145;
+    const tabY = 60, tw = 90, sx0 = platform.screenWidth() / 2 - 145;
     const tabs = [
       { key: 'battle', label: '出击' },
       { key: 'shop', label: '天赋' },
@@ -145,10 +146,10 @@ export class MenuScene extends Scene {
     ctx.fillStyle = '#f8f8f2';
     ctx.font = 'bold 18px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('—— 挑选探索区域 ——', window.innerWidth / 2, 140);
+    ctx.fillText('—— 挑选探索区域 ——', platform.screenWidth() / 2, 140);
 
     const cW = 160, cH = 90;
-    const startX = (window.innerWidth - (STAGES.length * (cW + 16) - 16)) / 2;
+    const startX = (platform.screenWidth() - (STAGES.length * (cW + 16) - 16)) / 2;
     const cardY = 175;
     STAGES.forEach((stage, idx) => {
       const sx = startX + idx * (cW + 16);
@@ -169,7 +170,7 @@ export class MenuScene extends Scene {
     });
 
     const bw = 200, bh = 50;
-    const bx = (window.innerWidth - bw) / 2, by = window.innerHeight - 100;
+    const bx = (platform.screenWidth() - bw) / 2, by = platform.screenHeight() - 100;
     ctx.fillStyle = '#ff79c6';
     ctx.fillRect(bx, by, bw, bh);
     ctx.strokeStyle = '#ffffff';
@@ -188,9 +189,9 @@ export class MenuScene extends Scene {
       { key: 'vitality', name: '生命潮汐', desc: '开局生命上限 +20', lv: save.talents.vitality, cost: (save.talents.vitality + 1) * 30 },
       { key: 'agility', name: '风灵之迅', desc: '开局移动速度永久提升', lv: save.talents.agility, cost: (save.talents.agility + 1) * 30 },
     ];
-    const rw = Math.min(360, window.innerWidth * 0.9), rh = 64, sy = 130;
+    const rw = Math.min(360, platform.screenWidth() * 0.9), rh = 64, sy = 130;
     talents.forEach((t, idx) => {
-      const ry = sy + idx * (rh + 16), rx = (window.innerWidth - rw) / 2;
+      const ry = sy + idx * (rh + 16), rx = (platform.screenWidth() - rw) / 2;
       ctx.fillStyle = '#21222c';
       ctx.fillRect(rx, ry, rw, rh);
       ctx.strokeStyle = '#44475a';
@@ -216,9 +217,9 @@ export class MenuScene extends Scene {
 
   private renderSkinsTab(ctx: CanvasRenderingContext2D): void {
     const save = SaveManager.getInstance().data;
-    const slh = 75, sy0 = 125, slw = Math.min(360, window.innerWidth * 0.9);
+    const slh = 75, sy0 = 125, slw = Math.min(360, platform.screenWidth() * 0.9);
     Object.values(SKINS).forEach((skin, idx) => {
-      const sy = sy0 + idx * (slh + 14), sx = (window.innerWidth - slw) / 2;
+      const sy = sy0 + idx * (slh + 14), sx = (platform.screenWidth() - slw) / 2;
       const equipped = save.currentSkin === skin.id;
       const unlocked = save.unlockedSkins.includes(skin.id);
       ctx.fillStyle = equipped ? '#2e303e' : '#21222c';

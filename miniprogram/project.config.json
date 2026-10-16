@@ -1,0 +1,15 @@
+{
+  "appid": "touristappid",
+  "projectname": "star-realm-survivors-mini",
+  "libVersion": "3.8.12",
+  "miniprogramRoot": "./",
+  "compileType": "game",
+  "setting": {
+    "es6": true,
+    "enhance": true,
+    "minified": true,
+    "postcss": true,
+    "urlCheck": false
+  },
+  "condition": {}
+}
