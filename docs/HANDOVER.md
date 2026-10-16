@@ -1,6 +1,6 @@
 # 星界幸存者 · 交接文档 HANDOVER
 
-> 日期：2026-10-16 18:57 ｜ 基线：`4e2a748 feat(P0)` ＋ **双端兼容改造（未提交，本次工作区待验收）**
+> 日期：2026-10-16 19:45 ｜ 基线：`4e2a748` P0 + `885a42f` 双端改造 + `44b7045` 小程序三崩溃修复
 > 交接对象：枫岚 ｜ 下次接手：任何成员/会话，先读本文第 2 节「待拍板」再动手
 
 ---
@@ -9,11 +9,12 @@
 
 | 项 | 状态 |
 |---|---|
-| 网页端 | ✅ 能跑，构建通过（35 modules，47.57KB） |
-| 小程序端 | ✅ **已具备可导入条件**（`miniprogram/` 壳 + `tools/sync-miniprogram.mjs`），**但未真机验证** |
+| 网页端 | ✅ 能跑，构建通过（35 modules，46.76KB） |
+| 小程序端 | ✅ **本地预验 12/12 全过**（静态扫描 + node:vm 无头冒烟）；⏳ 真机未测（需微信开发者工具，本机未装） |
 | P0 四项修复 | ✅ 已提交 `4e2a748` |
-| 双端改造 | ⏳ **未提交**（9 个源文件 +198/-89 行，等枫岚验收后提交） |
-| 待枫岚拍板 | 2 件：① 双端改造是否提交 ② 下一步做 P1 还是先验小程序 |
+| 双端改造 | ✅ 已提交 `885a42f`（20 文件 +730/-89） |
+| 小程序三崩溃修复 | ✅ 已提交 `44b7045`（8 文件 +248/-41）：game.js TS 语法/window 引用/modulepreload polyfill |
+| 待枫岚拍板 | 1 件：装微信开发者工具做真机验证（E1），还是直接进 P1 |
 
 ---
 
@@ -31,19 +32,24 @@
 | P0-4 二关接线 | `config/stages.ts` `bossId/spawnAfter` + `enemies.ts` `BOSSES` 查表 + 二号 Boss | 第 2 关刷炽炎领主（120s/420血），不再骗按钮 |
 | P0-5 平台壳 | `src/platform/Platform.ts` 新建 | 双端抽象起点 |
 
-### 1.2 未提交（双端兼容改造，本次会话产出）
+### 1.2 已入库（双端兼容 + 小程序修复，2026-10-16 晚）
+
+**`885a42f feat(双端)`**（20 文件 +730/-89）＋ **`44b7045 fix(小程序)`**（8 文件 +248/-41）
 
 | 文件 | 改动 |
 |---|---|
 | `src/platform/Platform.ts` | 接口扩 5 方法：`screenWidth/Height` `onScreenResize` `pixelRatio` `mountCanvas` `requestFrame`（L1 修复后原 `add/removeGlobalListener` 死代码已删） |
-| `src/core/Game.ts` | 小程序优先取 `GameGlobal.canvas`；帧循环/resize/点击派发/视口全走 platform；点击监听挂 canvas（L1 修复，见第 4 节） |
+| `src/core/Game.ts` | 小程序优先取 `GameGlobal.canvas`；帧循环/resize/点击派发/视口全走 platform；点击监听挂 canvas（L1 修复） |
 | `src/input/InputManager.ts` | 小程序关闭键盘鼠标注册（无物理键）；半屏判定走 `platform.screenWidth()` |
 | `src/entities/Enemy.ts` `OrbitalWeapon.ts` | `performance.now()` → `platform.now()` |
 | `src/scenes/{Menu,Play,Boot}Scene.ts` | `window.innerWidth/Height` → `platform.screenWidth/Height()`（全部 UI 坐标） |
 | `src/config/GameConfig.ts` | resize 监听走 `platform.onScreenResize` |
-| `miniprogram/`（新目录） | `game.js`（触摸桥接+启动）`game.json` `project.config.json` `assets/` 产物 |
-| `tools/sync-miniprogram.mjs`（新脚本） | `node tools/sync-miniprogram.mjs` 把 dist 产物同步进 miniprogram/ |
-| `docs/miniprogram-verify.md` | 小程序导入验证指南（16 项清单 + 5 条已知限制） |
+| `src/main.ts` | `(window as any).game` → `globalThis`（小程序无 window，44b7045） |
+| `vite.config.ts`（新建） | `build.modulePreload=false` 禁 polyfill（其 `document.createElement` 在小程序必崩，44b7045） |
+| `miniprogram/` | `game.js`（触摸桥接+启动，**纯 JS 重写版**）`game.json` `project.config.json` `assets/` 产物 |
+| `tools/sync-miniprogram.mjs` | `node tools/sync-miniprogram.mjs` 把 dist 产物同步进 miniprogram/ |
+| `tools/smoke-miniprogram.mjs`（新建） | `node tools/smoke-miniprogram.mjs` node:vm 无头冒烟（模拟小游戏环境，12 项断言） |
+| `docs/miniprogram-verify.md` | 小程序导入验证指南（16 项真机清单 + 本地预验记录 + 5 条已知限制） |
 
 ### 1.3 文档
 
@@ -52,18 +58,14 @@
 
 ---
 
-## 2. 待枫岚拍板（2 件，含推荐）
+## 2. 待枫岚拍板（1 件，含推荐）
 
-### 决策 1：双端改造是否现在提交？
+### 决策 1：真机验证 vs 直接进 P1？
 
-- **D1 提交（推荐）**：`git commit` 9 源文件 + miniprogram/ + sync 脚本。理由：构建已通过（EXIT 0），双端改造是完整语义单元，提交后才能安全回滚；风险：低。
-- **D2 暂不提交**：保持工作区脏状态，枫岚先自己 review 一遍再说。理由：保守；代价：后续任何改动都混在脏区里，回滚粒度变粗。风险：中（容易误提交不想提交的）。
+> D1（双端改造提交）已于 2026-10-16 完成（`885a42f`），本节只剩方向决策。
 
-### 决策 2：下一步方向？
-
-- **E1 先验小程序（推荐）**：枫岚按 `docs/miniprogram-verify.md` 第 2 节导入微信开发者工具，跑第 3 节 16 项清单（约 10 分钟）。理由：双端壳「具备条件」≠「验证可用」，**L1（菜单点击走 window click，小程序无此事件）是真机最可能挂的点**，早暴露早修。风险：低（只读验证不改码）。
-- **E2 直接进 P1**：真暂停/输入清理/存档校验/法球节拍/README。理由：不依赖小程序结果；代价：如果 L1 命中，P1 白做一半要返工。风险：中。
-- **E3 先做新内容**（新武器/新怪/难度曲线）：风险：中（地基未稳）。
+- **E1 先做真机验证（推荐）**：本机未装微信开发者工具，需先装稳定版（约 5 分钟），然后按 `docs/miniprogram-verify.md` 第 2 节导入 `miniprogram/`，跑第 3 节 16 项清单（约 10 分钟）。理由：本地预验已证明**代码链路通**（冒烟 12/12），但真机是唯一能确认画面比例/触摸手感/帧率的环境；且三个崩溃修复全是「本地预验」抓到的，说明这个项目在小程序端的坑还没踩完。风险：低（只读验证不改码）。
+- **E2 直接进 P1**：真暂停/输入清理（含 `InputManager.destroy` 小程序分支）/存档校验（M4 可改 localStorage 刷钱）/法球节拍统一（M7）/README。理由：不依赖工具安装；代价：若真机验证命中新问题（如画面比例、桥接事件细节），P1 做完还要回头，上下文来回切。风险：中。
 
 ---
 
@@ -73,6 +75,7 @@
 cd D:/Users/00012646/WorkBuddy/星界幸存者
 npm run build                 # tsc + vite build，EXIT 0
 node tools/sync-miniprogram.mjs   # 同步 dist → miniprogram/
+node tools/smoke-miniprogram.mjs  # 无头冒烟（node:vm 模拟小游戏环境，12 断言）
 # 微信开发者工具 → 导入 miniprogram/ → 项目类型选「小游戏」→ AppID 选测试号
 ```
 
@@ -86,11 +89,13 @@ node tools/sync-miniprogram.mjs   # 同步 dist → miniprogram/
 
 | # | 限制 | 影响 | 状态 |
 |---|---|---|---|
-| L1 | ~~菜单点击走 `window click`，小程序无 window，MiniPlatform 的 `addGlobalListener` 是 no-op~~ | **高**：菜单 Tab/开始按钮点不动 | ✅ **已修（10-16）**：`Game.bindClicks()` 改挂 canvas 监听（click+touchend 双通道，网页/小程序双端都通）；`Platform` 接口死代码已删；build + sync EXIT 0；**真机待确认** |
-| L2 | Vite 产物是 ESM，小游戏基础库支持情况随版本波动 | 中：可能 import 报错 | 导入即知；备选 IIFE 单独构建 |
-| L3 | 真机未测 | — | 需枫岚跑 16 项清单 |
-| L4 | `miniprogram/game.js` 触摸桥接派发的是手搓 DOM 事件对象，与真实 TouchEvent 有细微差异（如 `target` 缺失） | 低：InputManager 只用 identifier/clientX/clientY | 代码层已核对 |
+| L1 | ~~菜单点击走 `window click`~~ 已修：`bindClicks` 挂 canvas（click+touchend 双通道） | 原判高 | ✅ 代码层已修 + **无头冒烟全链路验证通过**（canvas click→进 play）；真机手感待确认 |
+| L2 | ~~Vite 产物 ESM 兼容性~~ 已基本排除：产物确认 IIFE 无 import/export，modulepreload polyfill 已禁，`require` 全版本可用 | 原判中 | ✅ 静态扫描确认；真机编译扫一眼 Console 即可 |
+| L3 | 真机未测（画面比例/手感/帧率） | — | ⏳ 待枫岚装开发者工具跑 16 项清单 |
+| L4 | `miniprogram/game.js` 触摸桥接派发手搓 DOM 事件对象，与真实 TouchEvent 有细微差异（如 `target` 缺失） | 低：InputManager 只用 identifier/clientX/clientY | 代码层已核对 + 冒烟桥接链通过 |
 | L5 | 震动 `platform.vibrateShort()` 已实现无调用点 | 低 | P2 |
+| L6 | `InputManager.destroy()` 在 `isMini` 下直接 return，touch 监听永不清理 | 中（隐患）：当前全仓仅 Game 构造一处 `new InputManager`，场景进出不重建故不炸；若未来场景级重建输入即泄漏 | P1 输入清理项 |
+| L7 | 网页触摸端一次触摸会派发两次 scene click（touchend + 浏览器合成 click） | 低：PlayScene 结算有 `claimed` 锁；MenuScene 按钮均幂等；小程序只走桥接 touchend 不双触发 | 真机验证时顺带观察菜单 |
 
 ---
 
@@ -98,12 +103,12 @@ node tools/sync-miniprogram.mjs   # 同步 dist → miniprogram/
 
 - **已完成（带证据）**：
   - P0 四项修复 + 提交 `4e2a748`（`git log` 可证）
-  - 双端改造 9 文件，`npm run build` EXIT 0，35 modules，`dist/assets/index-StKqbCMW.js 47.57KB`
-  - `node tools/sync-miniprogram.mjs` EXIT 0，miniprogram/ 产物同步完成
-  - `docs/miniprogram-verify.md` 验证指南
-- **相关文件**：`src/platform/Platform.ts`、`src/core/Game.ts`、`src/input/InputManager.ts`、`src/scenes/*.ts`、`miniprogram/`、`tools/sync-miniprogram.mjs`
-- **未完成**：双端改造未提交（待 D1 拍板）；小程序真机未验（待 E1）；P1 五项未动
-- **阻塞**：L1 已代码层修复（canvas 监听），但真机链路未跑过——若枫岚导入后 V3/V4 仍失败即为阻塞，需先修再 P1
+  - 双端改造 9 文件 + 提交 `885a42f`（20 文件 +730/-89，`npm run build` EXIT 0）
+  - 小程序三崩溃修复 + 提交 `44b7045`（game.js TS 语法 / main.ts window / modulepreload polyfill，bundle 47.43→46.76KB）
+  - 本地预验全过：静态扫描（bundle 无 import/export/import.meta、window/document/localStorage 引用全有守卫）+ **无头冒烟 12/12**（`node tools/smoke-miniprogram.mjs`，含 canvas 点击→踏入秘境→进 play 全链路）
+- **相关文件**：`src/platform/Platform.ts`、`src/core/Game.ts`、`src/main.ts`、`vite.config.ts`、`src/input/InputManager.ts`、`miniprogram/`、`tools/sync-miniprogram.mjs`、`tools/smoke-miniprogram.mjs`
+- **未完成**：小程序真机未验（本机未装微信开发者工具）；P1 五项未动（真暂停/输入清理含 L6/存档校验/法球节拍/README）
+- **阻塞**：无硬阻塞。L6/L7 为已记录隐患，不影响当前真机验证
 
 ---
 

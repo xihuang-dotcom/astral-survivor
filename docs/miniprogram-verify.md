@@ -1,15 +1,28 @@
 # 星界幸存者 · 小程序导入验证指南
 
-> 日期：2026-10-16 ｜ 基线：`4e2a748` + 双端兼容改造（本次未提交）｜ 构建：tsc 0 报错 + vite build 35 modules 通过
-> 目标：用微信开发者工具导入 `miniprogram/` 目录，真机/模拟器跑 1 局，验证双端壳与触摸摇杆
+> 日期：2026-10-16 19:40 ｜ 基线：`4e2a748` P0 + `885a42f` 双端改造 + `44b7045` 三崩溃修复
+> 构建：vite build 35 modules EXIT 0 ｜ **本地预验已全过**（静态扫描 + node:vm 无头冒烟 12/12，见第 0 节）
+> 目标：用微信开发者工具导入 `miniprogram/` 目录，真机/模拟器跑 1 局，完成剩余视觉与手感验证
 
 ---
 
 ## 0. 结论先行
 
 **网页端行为零变化**（所有改动都走 Platform 抽象层，WebPlatform 是原逻辑的等价搬运）。
-**小程序端已具备可导入条件**：画布、触摸、帧循环、存储、视口五条链路都已屏蔽端差异。
-剩余风险集中在「小游戏基础库对 ES Module 的处理方式」（L2），导入后按第 3 节清单逐项验。L1（菜单点击走 window click，小程序无此事件）已于 2026-10-16 修复：点击监听从 window 改到 canvas，网页与小程序两条路都通。
+
+**本地预验（2026-10-16，不开开发者工具）已全部通过**：
+
+| 预验手段 | 结果 |
+|---|---|
+| 静态扫描（grep bundle） | 产物无 `import`/`export`/`import.meta`；`window`/`document`/`localStorage` 引用全在 WebPlatform 闭包或 `isMini` 守卫内；modulepreload polyfill 已禁 |
+| 无头冒烟（`node tools/smoke-miniprogram.mjs`，node:vm 模拟小游戏全局环境：有 wx、**故意不提供 window/document**） | **12/12 通过**：壳执行/主画布注册/boot→menu/触摸桥接全链/**canvas 点击→踏入秘境→进 play（L1 核心路径）**/play 持续跑 46 帧无异常 |
+
+**预验中抓到并已修复三个「启动即崩」问题**（`44b7045`）：
+1. `miniprogram/game.js` 曾含 TypeScript 类型注解——小游戏运行时直接执行该文件，类型注解即 SyntaxError 黑屏 → 已重写为纯 JS，`await import()` 改 `require()`；
+2. `src/main.ts` 的 `(window as any).game`——小程序无 window，启动即 ReferenceError → 改 `globalThis`；
+3. Vite 的 modulepreload polyfill 在产物 IIFE 顶层执行 `document.createElement`——小程序无 document → 新建 `vite.config.ts` 禁用它（bundle 47.43KB → 46.76KB）。
+
+**剩余风险只剩真机视觉/手感/帧率**（L4）：模拟环境证明「代码跑得通」，但画面比例、触摸手感、掉帧情况只有真机眼睛能确认。导入后按第 3 节清单逐项验。
 
 ---
 
@@ -105,11 +118,14 @@ node tools/sync-miniprogram.mjs
 
 | 现象 | 最可能原因 | 处理 |
 |---|---|---|
-| 编译报 `game.js` 语法错 | 开发者工具没开 ES6 转 ES5 | 详情 → 本地设置 → 勾「ES6 转 ES5」 |
-| 白屏 + Console 报 `Cannot use import statement` | 基础库太低不支持 ESM | 基础库升 3.8.x+；或改用 IIFE 构建（见下方已知限制） |
+| 编译报 `game.js` 语法错 | game.js 已是纯 JS（`44b7045` 修复过 TS 注解问题），若还报就是开发者工具没开 ES6 转 ES5（bundle 含箭头函数/const） | 详情 → 本地设置 → 勾「ES6 转 ES5」 |
+| 白屏 + Console 报 `Cannot use import statement` | 理论上已排除（产物 IIFE 无 import 语句，10-16 静态确认）；若出现说明 sync 的产物不是最新的 | 重跑 `npm run build && node tools/sync-miniprogram.mjs`，再 grep 一下 `grep -c "^import" miniprogram/game-main.js` 应为 0 |
+| Console 报 `document is not defined` / `window is not defined` | 理论上已排除（modulepreload 已禁、main.ts 用 globalThis、window 引用全有守卫）；若出现说明产物是修复前同步的 | 同上，重构建+同步；可跑 `node tools/smoke-miniprogram.mjs` 复现定位 |
 | 触摸完全无响应 | game.js 的 bridgeTouch 没派发成功 | Console 执行 `GameGlobal.canvas.dispatchEvent` 看是否存在 |
-| 能进菜单但点不动 | L1 已于 10-16 修复（点击改走 canvas）；若仍出现，查 game.js 是否把 touchend 桥接派发到 GameGlobal.canvas | Console 执行 `GameGlobal.canvas.dispatchEvent` 验证存在性 |
+| 能进菜单但点不动 | L1 已于 10-16 修复并经无头冒烟验证；若真机仍出现，查 game.js 是否把 touchend 桥接派发到 GameGlobal.canvas | Console 执行 `GameGlobal.canvas.dispatchEvent({type:'touchend',changedTouches:[{clientX:187,clientY:592}]})` 手动触发一次「踏入秘境」 |
 | 存档不保留 | storage 检测走 wx.getStorageSync 正常 | 确认没开「开发中不校验」导致写入被拦 |
+
+> 排障利器：任何真机异常，先跑 `node tools/smoke-miniprogram.mjs`——它用 node:vm 在「无 window 无 document」环境复现启动全流程，本地能复现的问题不用开开发者工具。
 
 ---
 
@@ -117,10 +133,10 @@ node tools/sync-miniprogram.mjs
 
 | # | 限制 | 影响 | 状态 |
 |---|---|---|---|
-| L1 | ~~菜单点击走 window click 事件~~ **已修（10-16）**：`Game.bindClicks` 改监听 canvas（网页 click/touchend、小程序 game.js 桥接 touchend 均直达 canvas），`platform.addGlobalListener` 死代码已删 | 原判高（进不了战斗） | **代码层已修，构建+同步 EXIT 0；真机待确认** |
-| L2 | **ES Module 依赖**：Vite 产物是 ESM，小游戏基础库支持情况随版本波动 | 中：可能出现 import 报错 | 导入即知；备选方案是 Vite 配 IIFE 格式单独构建小游戏包 |
+| L1 | ~~菜单点击走 window click 事件~~ **已修（10-16）**：`Game.bindClicks` 改监听 canvas（网页 click/touchend、小程序 game.js 桥接 touchend 均直达 canvas），`platform.addGlobalListener` 死代码已删 | 原判高（进不了战斗） | ✅ **代码层已修 + 无头冒烟全链路验证通过**（canvas click→菜单→进 play）；真机手感待确认 |
+| L2 | ~~ES Module 依赖~~ **已基本排除（10-16）**：产物确认为 IIFE 单包（无 `import`/`export`/`import.meta`），modulepreload polyfill 已禁，`require('./game-main.js')` 在所有基础库版本可用 | 原判中 | 静态扫描已确认；真机编译时再扫一眼 Console 即可 |
 | L3 | **PC 通道已主动关闭**（键盘/鼠标），小游戏只能用触摸 | 低：手机本来就靠触摸 | 设计如此，非缺陷 |
-| L4 | **真机未测**：以上均为代码层推演 + 模拟器导入预期 | — | 需要你在开发者工具里跑完第 3 节清单 |
+| L4 | **真机未测**：本地预验证明代码链路通，但画面比例/触摸手感/掉帧只有真机能确认 | — | 需要你在开发者工具里跑完第 3 节清单 |
 | L5 | **震动未接线**：`platform.vibrateShort()` 已实现但无调用点 | 低：纯手感增益 | P2 再做 |
 
 ---
@@ -128,11 +144,14 @@ node tools/sync-miniprogram.mjs
 ## 6. 验证完去哪
 
 - **全过** → 回 P1 收尾（真暂停/输入清理/存档校验/法球节拍/README），我可以直接开工
-- **V3/V4 挂了**（L1 命中）→ 我先修 MenuScene 的点击链路，再重验
-- **V2 挂了**（L2 命中）→ 我配 IIFE 构建，重出小游戏包
+- **V3/V4 挂了**（L1 真机命中）→ 本地冒烟是全绿的，问题大概率在桥接事件对象细节（如 `target` 缺失），我先补事件字段再复跑冒烟
+- **V2 挂了** → 先跑 `node tools/smoke-miniprogram.mjs` 确认不是产物旧版；是产物问题就重构建同步，仍挂则配 IIFE 构建重出包
+- **V17/V18 挂了**（帧率/内存）→ 对象池已在上轮 P0 落地，若还掉帧大概率是渲染批次问题，我上性能剖析
 
 ---
 
 ## 附：一句话原理（给枫岚）
 
 Platform 层就像**游戏机的「电源转换头」**：游戏逻辑是一台 220V 的机器，网页是国标插座、小程序是欧标插座。以前机器直接焊死在国标上，现在中间加了个转换头——机器本身一行没改，换个头就能插欧标。这就是「双端兼容」的全部秘密。
+
+而这次的三个崩溃修复，本质都是**「插座里的隐藏焊点」**：壳文件里混进了 TypeScript 注解（浏览器不编译它所以没暴露）、入口挂了 `window`（浏览器有所以没暴露）、构建工具偷偷注入了 `document` 检测（浏览器有所以没暴露）——到了小程序这个「欧标插座」，三根线全部落空。无头冒烟测试就是**提前把机器插到模拟欧标插座上通电**，不等真机。
