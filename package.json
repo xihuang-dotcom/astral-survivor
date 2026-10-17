@@ -2,7 +2,7 @@
   "name": "star-realm-survivors",
   "description": "星界幸存者 Star Realm Survivors：二次元魔法少女幸存者like割草游戏",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
