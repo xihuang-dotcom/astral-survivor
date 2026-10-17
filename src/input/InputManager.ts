@@ -64,7 +64,12 @@ export class InputManager {
     this.mouseY = e.clientY;
   };
 
+  private readonly canvasRef: HTMLCanvasElement;
+
   constructor(canvas: HTMLCanvasElement) {
+    // 构造时即持有画布引用：destroy 直接用它解绑，不走 document.querySelector 重找
+    // （重找在小程序无 document 会抛错，在 canvas 被替换时还会漏解绑旧监听）
+    this.canvasRef = canvas;
     // 键盘/鼠标是 PC 专属通道，小程序无物理键且触摸走 canvas 组件，不注册
     if (!platform.isMini) {
       this.setupKeyboard();
@@ -74,19 +79,21 @@ export class InputManager {
   }
 
   public destroy(): void {
-    if (platform.isMini) return;
-    window.removeEventListener('keydown', this.boundKeyDown);
-    window.removeEventListener('keyup', this.boundKeyUp);
-    const c = this.canvas;
-    if (c) {
-      c.removeEventListener('touchstart', this.boundTouchStart);
-      c.removeEventListener('touchmove', this.boundTouchMove);
-      c.removeEventListener('touchend', this.boundTouchEnd);
-      c.removeEventListener('touchcancel', this.boundTouchCancel);
-      c.removeEventListener('mousedown', this.boundMouseDown);
+    // window 是网页专属全局——小程序没有 window，window 监听直接跳过；
+    // canvas 上的触摸监听（双端都注册过）必须两边都清，故不能像旧版那样
+    // 在小程序分支整个 return（那会导致进出战斗 touch 监听泄漏）
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this.boundKeyDown);
+      window.removeEventListener('keyup', this.boundKeyUp);
       window.removeEventListener('mouseup', this.boundMouseUp);
       window.removeEventListener('mousemove', this.boundMouseMove);
     }
+    const c = this.canvasRef;
+    c.removeEventListener('touchstart', this.boundTouchStart);
+    c.removeEventListener('touchmove', this.boundTouchMove);
+    c.removeEventListener('touchend', this.boundTouchEnd);
+    c.removeEventListener('touchcancel', this.boundTouchCancel);
+    c.removeEventListener('mousedown', this.boundMouseDown);
   }
 
   private setupKeyboard(): void {
@@ -178,10 +185,6 @@ export class InputManager {
   }
 
   /* ========== 公共接口 ========== */
-
-  private get canvas(): HTMLCanvasElement | null {
-    return document.querySelector('#game-canvas') as HTMLCanvasElement | null;
-  }
 
   /** 移动向量（左摇杆 / WASD） */
   public getMovement(): InputVector {

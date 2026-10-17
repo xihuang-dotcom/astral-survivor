@@ -2,10 +2,11 @@ import { Weapon, type AimDir } from './Weapon.js';
 import { Enemy } from './Enemy.js';
 import { Player } from './Player.js';
 import { WEAPON_TYPES } from '../config/weapons.js';
-import { platform } from '../platform/Platform.js';
 
 interface SphereHitRecord {
-  lastHitTime: number;
+  /** 剩余受击冷却（秒），每帧随 dt 递减——P1-4/M7：与武器 cooldownTimer 同一 dt 体系，
+   * 不再用 platform.now() 墙钟（墙钟与逻辑帧脱钩，掉帧/切后台回来会漂移） */
+  remain: number;
 }
 
 /**
@@ -37,7 +38,7 @@ export class OrbitalWeapon extends Weapon {
   }
 
   public updateProjectiles(
-    _dt: number,
+    dt: number,
     enemies: Enemy[],
     onHit: (enemy: Enemy, damage: number, fromX?: number, fromY?: number) => void
   ): void {
@@ -45,16 +46,16 @@ export class OrbitalWeapon extends Weapon {
 
     const count = this.config.projectileCount + Math.floor((this.level - 1) / 2);
     const radius = this.config.range + (this.level - 1) * 6;
-    const now = platform.now();
+    const hitCd = this.config.hitCooldown ?? 0.35;
     const sphereRadius = 8;
     const px = this.playerRef.x;
     const py = this.playerRef.y;
 
-    // 清理死亡怪物的冷却缓存
-    for (const [id] of this.hitCooldowns) {
-      if (!enemies.some((e) => e.id === id && !e.dead)) {
-        this.hitCooldowns.delete(id);
-      }
+    // 受击冷却随 dt 递减；归零即删（死亡怪的记录同样会在 0.35s 内自然过期，
+    // 不再需要每帧扫描 enemies 对照清理——P1-4 统一节拍后顺带消掉那次 O(n·m) 扫描）
+    for (const [id, rec] of this.hitCooldowns) {
+      rec.remain -= dt;
+      if (rec.remain <= 0) this.hitCooldowns.delete(id);
     }
 
     // 检测每个法球对怪物的碰撞
@@ -67,9 +68,8 @@ export class OrbitalWeapon extends Weapon {
         if (e.dead) continue;
         const d = Math.hypot(e.x - sphereX, e.y - sphereY);
         if (d < e.config.radius + sphereRadius) {
-          const record = this.hitCooldowns.get(e.id);
-          if (!record || now - record.lastHitTime > 350) {
-            this.hitCooldowns.set(e.id, { lastHitTime: now });
+          if (!this.hitCooldowns.has(e.id)) {
+            this.hitCooldowns.set(e.id, { remain: hitCd });
             const dmg = this.config.damage + Math.floor(this.level * 0.8);
             onHit(e, dmg, sphereX, sphereY);
           }

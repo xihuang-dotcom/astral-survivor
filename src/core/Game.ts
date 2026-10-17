@@ -20,6 +20,9 @@ export class Game {
 
   private lastTime = 0;
   private isRunning = false;
+  /** 循环代际 token：pause 时自增作废旧 rAF 链，resume 后旧回调进来即被丢弃，
+   * 防止「切后台时残留回调 + resume 新开链」并发成双主循环（P1-1） */
+  private loopToken = 0;
   /** DPR 物理像素比例（小程序为 1，无需高清缩放） */
   private dpr = platform.pixelRatio();
 
@@ -56,6 +59,7 @@ export class Game {
 
     this.bindResize(true);
     this.bindClicks();
+    this.bindVisibility();
 
     this.startLoop();
   }
@@ -64,12 +68,21 @@ export class Game {
 
   public pause(): void {
     this.isRunning = false;
+    this.loopToken++; // 作废在途 rAF 回调，链彻底断掉
   }
 
   public resume(): void {
-    this.isRunning = true;
-    this.lastTime = platform.now();
-    platform.requestFrame((t) => this.loop(t));
+    if (this.isRunning) return; // 幂等：已在跑就不再开链（防 visibility 抖动造成双循环）
+    this.startLoop();
+  }
+
+  /** P1-1 真暂停接线：切后台 pause（省电防掉帧漂移），回前台 resume。
+   * pause/resume 由此获得真实调用者——此前这对 API 是无人调用的死代码 */
+  private bindVisibility(): void {
+    platform.onVisibilityChange((hidden) => {
+      if (hidden) this.pause();
+      else this.resume();
+    });
   }
 
   /* ========== 统一点击事件（非 canvas 摇杆） ========== */
@@ -132,11 +145,13 @@ export class Game {
   private startLoop(): void {
     this.isRunning = true;
     this.lastTime = platform.now();
-    platform.requestFrame((t) => this.loop(t));
+    const token = ++this.loopToken;
+    platform.requestFrame((t) => this.loop(t, token));
   }
 
-  private loop(currentTime: number): void {
-    if (!this.isRunning) return;
+  private loop(currentTime: number, token: number): void {
+    // 代际校验：token 不匹配 = 这条链已被 pause/startLoop 作废，静默退出
+    if (!this.isRunning || token !== this.loopToken) return;
 
     const dt = Math.min((currentTime - this.lastTime) / 1000, 0.1);
     this.lastTime = currentTime;
@@ -152,6 +167,6 @@ export class Game {
     // 全局 UI（虚拟摇杆等）
     this.input.renderJoystick(this.ctx);
 
-    platform.requestFrame((t) => this.loop(t));
+    platform.requestFrame((t) => this.loop(t, token));
   }
 }

@@ -32,6 +32,9 @@ export interface Platform {
   mountCanvas(canvas: HTMLCanvasElement): void;
   /** 帧循环调度（小程序无 requestAnimationFrame，用 setInterval 16ms 兜底） */
   requestFrame(cb: (t: number) => void): void;
+  /** 应用可见性变化：hidden=true 表示切后台/失去焦点。
+   * 网页走 document.visibilitychange，小程序走 wx.onAppHide/onAppShow（P1-1 真暂停接线） */
+  onVisibilityChange(cb: (hidden: boolean) => void): void;
 }
 
 /** 网页实现：localStorage + performance.now */
@@ -77,6 +80,9 @@ class WebPlatform implements Platform {
   }
   public requestFrame(cb: (t: number) => void): void {
     requestAnimationFrame(cb);
+  }
+  public onVisibilityChange(cb: (hidden: boolean) => void): void {
+    document.addEventListener('visibilitychange', () => cb(document.hidden));
   }
 }
 
@@ -150,6 +156,15 @@ class MiniPlatform implements Platform {
       g.requestAnimationFrame(cb);
     } else {
       setTimeout(() => cb(Date.now()), 16);
+    }
+  }
+  public onVisibilityChange(cb: (hidden: boolean) => void): void {
+    try {
+      // 小游戏切前后台回调（基础库 2.x+ 提供）；缺 API 时静默降级
+      this.wxApi()?.onAppHide?.(() => cb(true));
+      this.wxApi()?.onAppShow?.(() => cb(false));
+    } catch {
+      // 旧版基础库无此 API：不接切后台暂停，仅损失省电项，不影响玩法
     }
   }
 }

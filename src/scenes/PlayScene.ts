@@ -63,6 +63,8 @@ export class PlayScene extends Scene {
 
   private contactDamageCooldown = 0;
   private isLevelUpPaused = false;
+  /** 玩家手动暂停（P1-1）：逻辑冻结、画面保留、点击遮罩恢复 */
+  private isPaused = false;
   private upgradeOptions: UpgradeOption[] = [];
 
   /* ========== 生命周期 ========== */
@@ -94,6 +96,7 @@ export class PlayScene extends Scene {
     this.isVictory = false;
     this.claimed = false;
     this.isLevelUpPaused = false;
+    this.isPaused = false;
     this.activeBoss = null;
     this.bossWarningTimer = 0;
     this.contactDamageCooldown = 0;
@@ -111,8 +114,23 @@ export class PlayScene extends Scene {
       }
       if (this.isLevelUpPaused) {
         this.handleUpgradeClick(cx, cy);
+        return;
+      }
+      // 暂停态：点击遮罩任意处恢复（P1-1）
+      if (this.isPaused) {
+        this.isPaused = false;
+        return;
+      }
+      // 非暂停态：左上角暂停按钮命中则进入暂停
+      if (this.isPauseButtonHit(cx, cy)) {
+        this.isPaused = true;
       }
     });
+  }
+
+  /** 暂停按钮热区（左上角 40×40，与 HUD 计时/金币不重叠） */
+  private isPauseButtonHit(cx: number, cy: number): boolean {
+    return cx >= 12 && cx <= 52 && cy >= 12 && cy <= 52;
   }
 
   private handleGameOverClick(cx: number, cy: number): void {
@@ -223,7 +241,7 @@ export class PlayScene extends Scene {
 
   /* ========== 主循环 ========== */
   public update(dt: number): void {
-    if (this.gameOver || this.isVictory || this.isLevelUpPaused) return;
+    if (this.gameOver || this.isVictory || this.isLevelUpPaused || this.isPaused) return;
 
     this.gameTime += dt;
 
@@ -414,6 +432,12 @@ export class PlayScene extends Scene {
       this.game.input.renderDodgeButton(ctx);
     }
 
+    // 暂停按钮（P1-1：战斗中常驻左上角；升级弹窗/结算页让位不画）
+    if (!this.gameOver && !this.isVictory && !this.isLevelUpPaused) {
+      this.renderPauseButton(ctx);
+    }
+    if (this.isPaused) this.renderPauseOverlay(ctx);
+
     if (this.isLevelUpPaused) this.renderUpgradeModal(ctx);
     if (this.gameOver) this.renderGameOver(ctx);
     else if (this.isVictory) this.renderVictory(ctx);
@@ -483,6 +507,34 @@ export class PlayScene extends Scene {
       ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(`${this.activeBoss.config.name} (${this.activeBoss.hp}/${this.activeBoss.maxHp})`, platform.screenWidth() / 2, by + 11);
     }
+    ctx.restore();
+  }
+
+  private renderPauseButton(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(12, 12, 40, 40);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(12, 12, 40, 40);
+    // ⏸ 用两条竖线手绘（字体缺符号时仍可见）
+    ctx.fillStyle = '#f8f8f2';
+    ctx.fillRect(24, 23, 5, 18);
+    ctx.fillRect(34, 23, 5, 18);
+    ctx.restore();
+  }
+
+  private renderPauseOverlay(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 16, 22, 0.72)';
+    ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
+    ctx.fillStyle = '#f1fa8c';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('⏸ 已 暂 停 ⏸', platform.screenWidth() / 2, platform.screenHeight() / 2 - 10);
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('点击屏幕任意处继续', platform.screenWidth() / 2, platform.screenHeight() / 2 + 26);
     ctx.restore();
   }
 
