@@ -25,9 +25,13 @@ export class LightningWeapon extends Weapon {
     const aliveEnemies = enemies.filter((e) => !e.dead);
     if (aliveEnemies.length === 0) return false;
 
-    // 随机选取 1~2 个敌人
+    // 随机选取 1~2 个敌人（N5：Fisher-Yates 无偏洗牌）
     const strikeCount = Math.min(aliveEnemies.length, 1 + Math.floor((this.level - 1) / 2));
-    const shuffled = [...aliveEnemies].sort(() => 0.5 - Math.random());
+    const shuffled = [...aliveEnemies];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
 
     for (let i = 0; i < strikeCount; i++) {
       const target = shuffled[i];

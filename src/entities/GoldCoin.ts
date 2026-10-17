@@ -29,8 +29,9 @@ export class GoldCoin {
     }
 
     if (dist < this.magnetRadius) {
-      this.x += (dx / dist) * this.magnetSpeed * dt;
-      this.y += (dy / dist) * this.magnetSpeed * dt;
+      const inv = dist > 0.001 ? 1 / dist : 0;
+      this.x += dx * inv * this.magnetSpeed * dt;
+      this.y += dy * inv * this.magnetSpeed * dt;
     }
 
     return false;

@@ -103,7 +103,7 @@ export class Game {
 
   /** 根据当前场景名派发点击（如 scene_menu_click、scene_play_click） */
   private emitSceneClick(clientX: number, clientY: number): void {
-    const scene = (this.scene as any).currentScene;
+    const scene = this.scene.current;
     if (scene?.sceneName) {
       this.bus.emit(`scene_${scene.sceneName}_click`, clientX, clientY);
     }

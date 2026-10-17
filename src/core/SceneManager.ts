@@ -8,6 +8,11 @@ export class SceneManager {
   private sceneRegistry: Map<string, SceneConstructor> = new Map();
   private currentScene: Scene | null = null;
 
+  /** N1：公开只读访问器，替代 Game.ts 里 (this.scene as any).currentScene 的强类型旁路 */
+  public get current(): Scene | null {
+    return this.currentScene;
+  }
+
   constructor(game: Game) {
     this.game = game;
   }

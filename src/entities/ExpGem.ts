@@ -35,10 +35,11 @@ export class ExpGem {
       return true;
     }
 
-    // 进入磁吸范围就向玩家飞
+    // 进入磁吸范围就向玩家飞（dist≥collectRadius>0，除法安全；仍加保护防未来改小收集半径）
     if (dist < this.magnetRadius) {
-      this.x += (dx / dist) * this.magnetSpeed * dt;
-      this.y += (dy / dist) * this.magnetSpeed * dt;
+      const inv = dist > 0.001 ? 1 / dist : 0;
+      this.x += dx * inv * this.magnetSpeed * dt;
+      this.y += dy * inv * this.magnetSpeed * dt;
     }
 
     return false;

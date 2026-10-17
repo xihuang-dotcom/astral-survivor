@@ -11,8 +11,10 @@ export class GameConfig {
   public width = 800;
   public height = 600;
 
-  // 调试开关
-  public debug = true;
+  // 调试开关（N3：发布默认关闭；网页地址带 ?debug 时自动开启，方便排查线上问题）
+  public debug = typeof location !== 'undefined' && typeof location.search === 'string'
+    ? location.search.includes('debug')
+    : false;
 
   // 游戏版本
   public readonly version = '0.1.0';

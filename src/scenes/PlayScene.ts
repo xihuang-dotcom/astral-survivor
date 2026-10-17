@@ -227,7 +227,12 @@ export class PlayScene extends Scene {
       },
     });
 
-    const shuffled = [...pool].sort(() => 0.5 - Math.random());
+    // N5：Fisher-Yates 无偏洗牌（sort(() => 0.5 - Math.random()) 有统计偏差）
+    const shuffled = [...pool];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
     this.upgradeOptions = shuffled.slice(0, 3);
   }
 
@@ -358,7 +363,11 @@ export class PlayScene extends Scene {
         for (let c = 0; c < 8; c++) {
           this.coins.push(new GoldCoin(e.x + (Math.random() - 0.5) * 40, e.y + (Math.random() - 0.5) * 40, 20));
         }
+        // M2：Boss 死与玩家死同帧时胜利优先——先到手的胜利不能被 gameOver 覆盖。
+        // 结算金币由 claimed 锁单次兑现（点击结算按钮），不在此处直接 addGold，
+        // 避免同一帧既算胜利又算失败的重复/丢失路径。
         this.isVictory = true;
+        this.gameOver = false;
         this.game.camera.shake(0.9);
       } else if (Math.random() < 0.35) {
         this.coins.push(new GoldCoin(e.x, e.y, 5));
