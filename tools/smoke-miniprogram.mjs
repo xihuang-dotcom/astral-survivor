@@ -142,14 +142,17 @@ check('首场景为 boot', currentScene() === 'boot', `实际: ${currentScene()}
 try {
   const t = { identifier: 1, clientX: 100, clientY: 300, pageX: 100, pageY: 300 };
   touchHandlers.touchstart?.({ touches: [t], changedTouches: [t] });
-  check('wx.onTouchStart → canvas 桥接派发无异常', true);
+  check('wx.onTouchStart → 桥接注入无异常', true);
   check('InputManager 收到 touchstart（监听器已注册）', (listeners.touchstart || []).length > 0);
+  check('触摸注入链：左半屏触摸 → moveStick 激活', sandbox.game?.input?.moveStick?.active === true);
   touchHandlers.touchmove?.({
     touches: [{ ...t, clientX: 130, clientY: 300 }],
     changedTouches: [{ ...t, clientX: 130, clientY: 300 }],
   });
-  touchHandlers.touchend?.({ touches: [], changedTouches: [t] });
   check('touchmove/touchend 桥接无异常', true);
+  check('摇杆向量随触摸位移更新', (sandbox.game?.input?.moveStick?.vecX ?? 0) > 0);
+  touchHandlers.touchend?.({ touches: [], changedTouches: [t] });
+  check('touchend 后摇杆释放', sandbox.game?.input?.moveStick?.active === false);
 } catch (err) {
   check('触摸桥接链无异常', false, String(err));
 }

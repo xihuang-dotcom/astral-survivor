@@ -33,37 +33,24 @@ GameGlobal.canvas = wx.createCanvas();
 // 早年的 weapp-adapter holder 注入兼容段已确认多余，删除。
 
 /**
- * 触摸桥接：把 wx 的触摸事件翻译成 DOM TouchEvent 派发给 canvas。
- * InputManager 监听的是 canvas 的 touchstart/touchmove/touchend，
- * 所以这里构造等价事件对象即可，InputManager 代码零改动。
+ * 触摸桥接：wx 的触摸事件 → InputManager.injectTouch 直接注入。
+ * 不走 canvas.dispatchEvent：小游戏运行时严格校验派发参数必须是 Event 实例，
+ * 手搓普通对象会被拒（2026-10-18 真机实测：parameter 1 is not of type 'Event'，
+ * 触摸全废）。InputManager（挂载于 globalThis.__gameInput，Game 构造时设置）
+ * 的 handler 与网页路径同一套代码，直接注入即复用。
  */
 function bridgeTouch(wxEvent, domType) {
-  var canvas = GameGlobal.canvas;
-  if (!canvas || typeof canvas.dispatchEvent !== 'function') return;
-
-  function map(t) {
-    return {
+  var input = GameGlobal.__gameInput;
+  if (!input || typeof input.injectTouch !== 'function') return;
+  var list = wxEvent.changedTouches || wxEvent.touches || [];
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
+    input.injectTouch(domType, {
       identifier: t.identifier,
       clientX: t.clientX,
       clientY: t.clientY,
-      pageX: t.pageX,
-      pageY: t.pageY,
-    };
+    });
   }
-  var touches = (wxEvent.touches || []).map(map);
-  var changed = (wxEvent.changedTouches || []).map(map);
-
-  var evt = {
-    type: domType,
-    touches: touches,
-    targetTouches: touches,
-    changedTouches: changed,
-    preventDefault: function () {
-      if (wxEvent.preventDefault) wxEvent.preventDefault();
-    },
-    stopPropagation: function () {},
-  };
-  canvas.dispatchEvent(evt);
 }
 
 wx.onTouchStart(function (e) { bridgeTouch(e, 'touchstart'); });

@@ -24,6 +24,14 @@ function makeStick(): StickState {
  * 左半屏触摸 = 移动摇杆，右半屏触摸 = 瞄准/开火摇杆（推住才开火）
  * PC：WASD 移动 + 鼠标指向瞄准（按住左键开火）+ 空格翻滚
  */
+
+/** 触摸的最小数据结构：小游戏桥接层直接注入，不经过 DOM 事件 */
+export interface TouchLike {
+  identifier: number;
+  clientX: number;
+  clientY: number;
+}
+
 export class InputManager {
   private keys: Set<string> = new Set();
   private readonly maxRadius = 60;
@@ -49,10 +57,10 @@ export class InputManager {
     }
   };
   private boundKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
-  private boundTouchStart = (e: TouchEvent) => this.handleTouchStart(e);
-  private boundTouchMove = (e: TouchEvent) => this.handleTouchMove(e);
-  private boundTouchEnd = (e: TouchEvent) => this.handleTouchEnd(e);
-  private boundTouchCancel = (e: TouchEvent) => this.handleTouchEnd(e);
+  private boundTouchStart = (e: TouchEvent) => { this.preventDefaultSafe(e); this.handleTouchStart(this.eventTouches(e)); };
+  private boundTouchMove = (e: TouchEvent) => { this.preventDefaultSafe(e); this.handleTouchMove(this.eventTouches(e)); };
+  private boundTouchEnd = (e: TouchEvent) => this.handleTouchEnd(this.eventTouches(e));
+  private boundTouchCancel = (e: TouchEvent) => this.handleTouchEnd(this.eventTouches(e));
   private boundMouseDown = (e: MouseEvent) => {
     if (e.button === 0) { this.mouseDown = true; this.mouseX = e.clientX; this.mouseY = e.clientY; }
   };
@@ -108,6 +116,34 @@ export class InputManager {
     canvas.addEventListener('touchcancel', this.boundTouchCancel, { passive: false });
   }
 
+  /* ========== 小游戏触摸注入通道（不经过 DOM 事件） ========== */
+
+  /**
+   * 供 miniprogram/game.js 桥接层直接调用：小游戏运行时的
+   * canvas.dispatchEvent 严格校验参数必须是 Event 实例，手搓普通对象会被拒
+   * （2026-10-18 真机实测：parameter 1 is not of type 'Event'，触摸全废）。
+   * 桥接层因此绕过 DOM 事件，直接注入本方法——handler 复用，逻辑零改动。
+   */
+  public injectTouch(type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel', touch: TouchLike): void {
+    if (type === 'touchstart') this.handleTouchStart([touch]);
+    else if (type === 'touchmove') this.handleTouchMove([touch]);
+    else this.handleTouchEnd([touch]); // touchcancel 等同 touchend
+  }
+
+  /** DOM 事件 → TouchLike[]（网页端 touch 设备路径） */
+  private eventTouches(e: TouchEvent): TouchLike[] {
+    const out: TouchLike[] = [];
+    const list = e.changedTouches;
+    for (let i = 0; i < list.length; i++) {
+      out.push({ identifier: list[i].identifier, clientX: list[i].clientX, clientY: list[i].clientY });
+    }
+    return out;
+  }
+
+  private preventDefaultSafe(e: TouchEvent): void {
+    if (typeof e.preventDefault === 'function') e.preventDefault();
+  }
+
   private setupMouse(canvas: HTMLCanvasElement): void {
     canvas.addEventListener('mousedown', this.boundMouseDown);
     window.addEventListener('mouseup', this.boundMouseUp);
@@ -140,10 +176,9 @@ export class InputManager {
     s.vecY = (Math.sin(angle) * eff) / this.maxRadius;
   }
 
-  private handleTouchStart(e: TouchEvent): void {
-    e.preventDefault();
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
+  private handleTouchStart(touches: TouchLike[]): void {
+    for (let i = 0; i < touches.length; i++) {
+      const t = touches[i];
       // 先检查是否点中翻滚按钮
       const ddx = t.clientX - this.dodgeButton.x;
       const ddy = t.clientY - this.dodgeButton.y;
@@ -157,10 +192,9 @@ export class InputManager {
     }
   }
 
-  private handleTouchMove(e: TouchEvent): void {
-    e.preventDefault();
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
+  private handleTouchMove(touches: TouchLike[]): void {
+    for (let i = 0; i < touches.length; i++) {
+      const t = touches[i];
       for (const s of [this.moveStick, this.aimStick]) {
         if (s.active && s.touchId === t.identifier) {
           this.moveStickTo(s, t.clientX, t.clientY);
@@ -170,9 +204,9 @@ export class InputManager {
     }
   }
 
-  private handleTouchEnd(e: TouchEvent): void {
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const id = e.changedTouches[i].identifier;
+  private handleTouchEnd(touches: TouchLike[]): void {
+    for (let i = 0; i < touches.length; i++) {
+      const id = touches[i].identifier;
       for (const s of [this.moveStick, this.aimStick]) {
         if (s.active && s.touchId === id) {
           s.active = false;

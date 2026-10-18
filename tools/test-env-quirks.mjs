@@ -58,16 +58,17 @@ function makeCanvasStub(listeners) {
 
 const wxStub = {
   createCanvas: null, // 每个环境注入自己的 canvas
-  onTouchStart: () => {},
-  onTouchMove: () => {},
-  onTouchEnd: () => {},
-  onTouchCancel: () => {},
+  onTouchStart: (fn) => { touchHandlers.touchstart = fn; },
+  onTouchMove: (fn) => { touchHandlers.touchmove = fn; },
+  onTouchEnd: (fn) => { touchHandlers.touchend = fn; },
+  onTouchCancel: (fn) => { touchHandlers.touchcancel = fn; },
   onWindowResize: () => {},
   getStorageSync: () => null,
   setStorageSync: () => {},
   getWindowInfo: () => ({ windowWidth: 375, windowHeight: 667, pixelRatio: 2 }),
   vibrateShort: () => {},
 };
+const touchHandlers = {};
 
 let rafCount = 0;
 const baseSandbox = (extra) => ({
@@ -106,6 +107,17 @@ function runEnv(name, extra) {
   check('GameGlobal.canvas 挂在 globalThis（挂载位置正确）', !!gg && gg.canvas === canvasStub,
     gg ? `canvas=${gg.canvas === canvasStub ? 'ok' : 'MISMATCH'}, window.canvas=${sandbox.window && sandbox.window.canvas === canvasStub ? '挂在window了' : 'n/a'}` : 'GameGlobal 未定义');
   check('game 实例挂载（产物执行成功）', !!sandbox.game);
+  // 触摸注入链：壳把 wx 触摸直接注入 __gameInput（不走 dispatchEvent ——
+  // 小游戏运行时严格校验 Event 类型，手搓对象会被拒，2026-10-18 第三个盲绿教训）
+  try {
+    const t = { identifier: 1, clientX: 100, clientY: 300, pageX: 100, pageY: 300 };
+    touchHandlers.touchstart?.({ touches: [t], changedTouches: [t] });
+    check('触摸注入：moveStick 激活', sandbox.game?.input?.moveStick?.active === true);
+    touchHandlers.touchend?.({ touches: [], changedTouches: [t] });
+    check('触摸注入：touchend 释放', sandbox.game?.input?.moveStick?.active === false);
+  } catch (e) {
+    check('触摸注入链无异常', false, String(e));
+  }
   return sandbox;
 }
 

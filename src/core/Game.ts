@@ -62,6 +62,9 @@ export class Game {
 
     this.scene = new SceneManager(this);
     this.input = new InputManager(this.canvas);
+    // 暴露给小游戏壳（miniprogram/game.js 触摸桥接用）：壳在产物前执行，
+    // 拿不到模块内的 this.input，只能经 globalThis。网页端无此需求，挂上无害
+    (globalThis as any).__gameInput = this.input;
     this.camera = new Camera(platform.screenWidth(), platform.screenHeight());
 
     this.bindResize(true);
