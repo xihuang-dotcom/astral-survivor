@@ -36,14 +36,21 @@ export class Game {
     if (platform.isMini) {
       canvas = ((globalThis as any).GameGlobal?.canvas as HTMLCanvasElement) ?? null;
     }
-    if (!canvas) {
-      canvas = document.querySelector<HTMLCanvasElement>('#game-canvas');
+    // DOM 兜底仅网页端有效；探测时防「document 存在但方法残缺」的环境
+    // （DevTools 2.02 小游戏模拟器即是：有 document、无 querySelector/getElementById）
+    if (!canvas && typeof document !== 'undefined') {
+      const q = (document as any).querySelector;
+      if (typeof q === 'function') canvas = q.call(document, '#game-canvas') ?? null;
     }
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      canvas.id = 'game-canvas';
-      platform.mountCanvas(canvas);
+    if (!canvas && typeof document !== 'undefined') {
+      const c = (document as any).createElement;
+      if (typeof c === 'function') {
+        canvas = c.call(document, 'canvas') as HTMLCanvasElement;
+        canvas.id = 'game-canvas';
+        platform.mountCanvas(canvas);
+      }
     }
+    if (!canvas) throw new Error('无法获取画布：GameGlobal.canvas 与 DOM 兜底路径均失败');
     this.canvas = canvas;
 
     const ctx = canvas.getContext('2d');

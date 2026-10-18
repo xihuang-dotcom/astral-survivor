@@ -23,15 +23,10 @@ var GameGlobal = typeof window !== 'undefined' ? window : globalThis;
 /** 创建并注册主画布（小游戏首次 wx.createCanvas() 返回上屏主画布） */
 GameGlobal.canvas = wx.createCanvas();
 
-// 让 Game 构造里的 document 查询能找到画布（weapp-adapter 环境下已由 adapter 提供）
-if (typeof document !== 'undefined' && !document.getElementById('game-canvas')) {
-  var holder = document.createElement('div');
-  holder.id = 'game-canvas-holder';
-  if (document.body) document.body.appendChild(holder);
-  // 把真实 canvas 挂进 DOM 查询路径：Game 优先走 GameGlobal.canvas，这里兜底
-  holder.appendChild(GameGlobal.canvas);
-  GameGlobal.canvas.id = 'game-canvas';
-}
+// 注意：这里不要碰 document。DevTools 2.02 模拟器环境里存在 document 对象但不完整
+// （无 getElementById），触碰即抛错黑屏（2026-10-18 实测）；真机小游戏运行时更是没有
+// document。Game 构造优先读 GameGlobal.canvas，document 查询路径永远走不到，
+// 早年的 weapp-adapter holder 注入兼容段已确认多余，删除。
 
 /**
  * 触摸桥接：把 wx 的触摸事件翻译成 DOM TouchEvent 派发给 canvas。
