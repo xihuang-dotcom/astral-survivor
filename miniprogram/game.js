@@ -17,8 +17,12 @@
  * 使用方式见 docs/miniprogram-verify.md
  */
 
-// 小游戏全局对象（weapp-adapter 或原生小游戏运行时都会提供 GameGlobal）
-var GameGlobal = typeof window !== 'undefined' ? window : globalThis;
+// 小游戏全局对象：直接挂 globalThis —— 小游戏运行时的规范全局，Game.ts 也从
+// globalThis.GameGlobal 读它，两边必须是同一个对象。
+// （旧写法 typeof window !== 'undefined' ? window : globalThis 在 DevTools 2.02
+// 模拟器里有 window，但该环境的 window 与 globalThis 非同一对象，canvas 会挂错地方，
+// 导致 Game 构造读 GameGlobal.canvas 落空、连锁黑屏——2026-10-18 实测）
+var GameGlobal = globalThis;
 
 /** 创建并注册主画布（小游戏首次 wx.createCanvas() 返回上屏主画布） */
 GameGlobal.canvas = wx.createCanvas();
