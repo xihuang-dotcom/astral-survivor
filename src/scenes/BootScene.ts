@@ -8,9 +8,9 @@ export class BootScene extends Scene {
 
   public init(): void {
     console.log('[BootScene] 初始化游戏资源与基础设定...');
-    // 后续可以在这里预加载精灵图和音频，目前直接切换进入主游戏
+    // 后续可以在这里预加载精灵图和音频，目前直接切换进入健康游戏忠告页
     this.navTimer = setTimeout(() => {
-      this.game.scene.start('menu');
+      this.game.scene.start('notice');
     }, 100);
   }
 

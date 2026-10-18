@@ -6,6 +6,7 @@
 import './style.css';
 import { Game } from './core/Game.js';
 import { BootScene } from './scenes/BootScene.js';
+import { NoticeScene } from './scenes/NoticeScene.js';
 import { MenuScene } from './scenes/MenuScene.js';
 import { PlayScene } from './scenes/PlayScene.js';
 import { GameConfig } from './config/GameConfig.js';
@@ -15,10 +16,11 @@ const game = new Game(config);
 
 // 注册所有场景
 game.scene.register('boot', BootScene);
+game.scene.register('notice', NoticeScene);
 game.scene.register('menu', MenuScene);
 game.scene.register('play', PlayScene);
 
-// 启动流程：boot 场景初始化后进入 menu 主菜单
+// 启动流程：boot（加载）→ notice（健康游戏忠告，运营规范 2.6.2 强制）→ menu → play
 game.scene.start('boot');
 
 // 调试挂载：用 globalThis 而非 window——小程序环境没有 window，

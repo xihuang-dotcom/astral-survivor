@@ -97,10 +97,11 @@ const sandbox = {
   Math,
   JSON,
   performance,
-  // 只调度前 80 帧（约 1.3s），够跑完 boot→menu→点击进 play 即停，保证进程可退出
+  // 只调度前 120 帧（约 2s）：链路 boot→notice(2.5s 自动/点击跳过)→menu→play，
+  // 帧预算同步加长，保证进程可退出前各场景都有帧可跑
   requestAnimationFrame: (cb) => {
     rafCount++;
-    if (rafCount <= 80) setTimeout(() => cb(Date.now()), 16);
+    if (rafCount <= 120) setTimeout(() => cb(Date.now()), 16);
     return rafCount;
   },
 };
@@ -157,7 +158,16 @@ try {
 
 await new Promise((r) => setTimeout(r, 500));
 check('主循环已调度帧（requestAnimationFrame 被调用）', rafCount > 0, `共 ${rafCount} 帧`);
-check('boot → menu 场景切换成功', currentScene() === 'menu', `实际: ${currentScene()}`);
+check('boot → notice 切换成功（健康游戏忠告页）', currentScene() === 'notice', `实际: ${currentScene()}`);
+
+/* ========== 4.5 忠告页点击跳过（覆盖 notice → menu 链路） ========== */
+try {
+  canvasStub.dispatchEvent({ type: 'click', clientX: 187, clientY: 300 });
+  await new Promise((r) => setTimeout(r, 300));
+  check('notice 点击跳过 → 进入 menu', currentScene() === 'menu', `实际: ${currentScene()}`);
+} catch (err) {
+  check('忠告页点击跳过无异常', false, String(err));
+}
 
 /* ========== 5. 菜单点击链路（L1 修复的核心路径） ========== */
 // Game.bindClicks 挂 canvas 的 click/touchend → emitSceneClick → bus.emit(scene_menu_click)
@@ -180,7 +190,7 @@ check('play 场景持续跑帧无异常', currentScene() === 'play', `实际: ${
 
 console.log(
   failures === 0
-    ? '\n🎉 冒烟全部通过：启动链路/场景切换/触摸桥接在小程序模拟环境下正常\n'
+    ? '\n🎉 冒烟全部通过：启动链路/忠告页/场景切换/触摸桥接在小程序模拟环境下正常\n'
     : `\n💥 ${failures} 项失败，见上方 ❌\n`
 );
 process.exit(failures === 0 ? 0 : 1);
