@@ -36,7 +36,8 @@ node tools/smoke-miniprogram.mjs  # 3. 无头冒烟（node:vm 模拟小游戏环
 | `npm run build` | 类型 + 构建（EXIT 0 才算过） |
 | `node tools/sync-miniprogram.mjs` | 小程序产物同步 |
 | `node tools/smoke-miniprogram.mjs` | 启动链路/场景切换/触摸桥接/L1 点击全链（无头，不需开发者工具） |
-| `node tools/test-save-sanitize.mjs` | 存档清洗回归（改档刷钱路径封死，12 断言） |
+| `node tools/test-env-quirks.mjs` | 残缺环境三态（原生运行时/DevTools 残缺 document/Electron window≠globalThis）壳不崩、canvas 挂位正确 |
+| `node tools/test-save-sanitize.mjs` | 存档清洗回归（改档刷钱路径封死，17 断言） |
 
 ## 目录结构
 
