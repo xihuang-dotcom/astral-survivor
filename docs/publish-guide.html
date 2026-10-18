@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>星界幸存者 · 微信小游戏注册与发布全流程指南</title>
+<style>
+body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:#f7f7fb;color:#222;margin:0;padding:32px;line-height:1.7}
+.wrap{max-width:960px;margin:0 auto;background:#fff;border:1px solid #e5e5ef;border-radius:12px;padding:32px 36px}
+h1{font-size:24px;margin:0 0 8px}h2{font-size:19px;margin-top:34px;border-left:4px solid #bd93f9;padding-left:10px}h3{font-size:16px;margin-top:20px}
+.meta{color:#666;font-size:13px;background:#f4f4fa;padding:10px 14px;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin:12px 0}
+th,td{border:1px solid #e3e3ec;padding:8px 10px;vertical-align:top;text-align:left}
+th{background:#f1effc}code{background:#f3f3f7;padding:1px 6px;border-radius:4px;font-size:12.5px}
+.tip{background:#fffbe8;border:1px solid #f0df9a;padding:12px 14px;border-radius:8px;font-size:14px}
+.warn{background:#fdeeee;border:1px solid #f3c1c1;padding:12px 14px;border-radius:8px;font-size:14px}
+.good{background:#eafaf0;border:1px solid #b9e6c8;padding:12px 14px;border-radius:8px;font-size:14px}
+.tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;color:#fff;margin-right:4px}
+.official{background:#2da44e}.exp{background:#bf8700}.unverified{background:#8a8f9e}
+.st{font-weight:600}
+ol li,ul li{margin:6px 0}
+blockquote{border-left:3px solid #d8cff5;margin:8px 0;padding:2px 14px;color:#444;background:#faf9fe;font-size:14px}
+.small{font-size:12.5px;color:#666}
+</style></head><body><div class="wrap">
+
+<h1>🌌 星界幸存者 · 微信小游戏注册与发布全流程指南</h1>
+<div class="meta">日期 2026-10-17 ｜ 适用版本 0.1.0 ｜ 基线 git <code>1aa90c1</code> ｜ 性质：给枫岚的逐步操作手册<br/>
+事实分级：<span class="tag official">官方</span>微信官方文档/客服原文　<span class="tag exp">经验</span>社区二手经验值，以官方当期为准　<span class="tag unverified">未验证</span>本环境无法证实，明确不打包票</div>
+
+<div class="tip"><b>结论先行：</b>① 本项目是<b>微信小游戏</b>，不是普通小程序，账号/AppID/类目/提审材料全不一样；② 正式发布前置三件套——<b>真实 AppID + 工信部备案 + 软著&amp;自审报告</b>，三件都不影响先用 WorkBuddy 发布链发<b>试用版</b>（14 天）真机验证；③ 主体选<b>个人</b>就够（纯单机无内购，零费用）；④ 周期最长的是软著（30~60 工作日）和备案（1~3 周），<b>今天双线并行启动</b>；⑤ 代码侧唯一缺口：游戏开始前必须展示<b>《健康游戏忠告》</b>，当前 BootScene 没有这个页面（方案待你拍板）。</div>
+
+<h2>0.1 一套类比先记住</h2>
+<table>
+<tr><th>术语</th><th>类比</th><th>干什么的</th></tr>
+<tr><td>注册小游戏账号</td><td>办身份证</td><td>证明「你是谁」，一切的前提</td></tr>
+<tr><td>主体类型</td><td>户口本类型</td><td>个人户口 vs 公司户口，权限不同</td></tr>
+<tr><td>微信认证</td><td>年度工商背书</td><td>解锁支付等高级能力（300 元/年，可跳过）</td></tr>
+<tr><td>AppID</td><td>门牌号</td><td>游戏在微信世界的唯一地址</td></tr>
+<tr><td>备案</td><td>给 App 上户口</td><td>国家要求，2023.9 起强制，不上户口不许上架</td></tr>
+<tr><td>软著</td><td>出生证明/版权证</td><td>证明这游戏是你写的</td></tr>
+<tr><td>类目</td><td>货架标签</td><td>告诉微信「我这游戏挂哪个货架」</td></tr>
+<tr><td>提审</td><td>投稿</td><td>把代码 + 材料递交给微信编辑部</td></tr>
+<tr><td>审核</td><td>编辑部审稿</td><td>退回 = 驳回，附修改意见</td></tr>
+<tr><td>发布</td><td>正式上架</td><td>全量玩家可见</td></tr>
+<tr><td>体验版 / 试用版</td><td>内测邀请函</td><td>体验版 = 绑自有 AppID 后小范围试玩；试用版 = WorkBuddy 托管临时形态（14 天）</td></tr>
+</table>
+
+<h2>0.2 形态关键差异：小游戏 vs 普通小程序</h2>
+<table>
+<tr><th>维度</th><th>普通小程序</th><th>微信小游戏（本项目）</th></tr>
+<tr><td>账号类型</td><td>小程序</td><td>小游戏（AppID 与小程序<b>不通用</b><span class="tag exp">经验</span>）</td></tr>
+<tr><td>技术形态</td><td>app.json + WXML/WXSS 页面栈</td><td>game.json + 全屏 Canvas，无页面栈、无 app 生命周期</td></tr>
+<tr><td>类目</td><td>按业务选（展示/电商/工具…）</td><td>游戏类目（休闲游戏），选了<b>不可改</b><span class="tag official">官方</span></td></tr>
+<tr><td>提审资质</td><td>一般无需软著</td><td>个人主体也要软著 + 自审自查报告<span class="tag official">官方</span></td></tr>
+<tr><td>版号</td><td>—</td><td>仅内购/棋牌需要；本项目无内购 → <b>不需要</b><span class="tag official">官方</span></td></tr>
+<tr><td>主包体积上限</td><td>2MB</td><td>4MB（当前产物 49.28KB，零压力）</td></tr>
+<tr><td>防沉迷</td><td>无强制</td><td>接登录/支付才触发；本项目纯单机 → 不触发<span class="tag exp">经验</span></td></tr>
+</table>
+
+<h2>0.3 两条发布路径（并存，不冲突）</h2>
+<table>
+<tr><th>路径</th><th>状态</th><th>适合干什么</th></tr>
+<tr><td>A. WorkBuddy 发布链</td><td>✅ 应用已注册（<code>wbapp_zz2dl4a7t9zxurkrsVOA8Y</code>），剩预览面板点「分享」</td><td>先发试用版真机验证（14 天）</td></tr>
+<tr><td>B. 微信官方自传</td><td>⏳ 本指南第 1~9 节是主线</td><td>正式对外发布（长期运营唯一路径）</td></tr>
+</table>
+<p class="small">建议：今天双线并行——你在预览面板点「分享」发试用版；同时注册账号 + 提交备案 + 申请软著（三件纯人工流程，越早越好）。</p>
+
+<h2>1. 第一步：注册小游戏账号</h2>
+<p><b>类比</b>：办身份证。<b>操作入口</b>：https://mp.weixin.qq.com → 右上角「立即注册」。<span class="tag exp">经验</span>注册页在「直接选小游戏类型」与「注册小程序后声明游戏类目」两种引导间改版过，认准两点：① 账号/类目最终落在「游戏」；② 拿到的 AppID 用于游戏类 API。以注册时页面实际选项为准。</p>
+<ol>
+<li>填<b>专用邮箱</b>（未注册过公众号/小程序/小游戏的邮箱，建议单独申请）+ 密码 → 邮箱激活。</li>
+<li>选择账号类型「小游戏」（或按引导注册后在后台声明游戏类目）。</li>
+<li>选<b>主体类型</b>（关键决策，见下表）。</li>
+<li>填主体信息：个人 = 身份证姓名/号码、管理员手机号；管理员用<b>本人实名微信</b>扫码验证。</li>
+<li>注册完成，进入小游戏后台。</li>
+</ol>
+<table>
+<tr><th>维度</th><th>个人主体（推荐）</th><th>企业/个体工商户</th></tr>
+<tr><td>资料</td><td>身份证 + 实名微信号 + 手机号</td><td>营业执照 + 法人/经营者身份证 + 对公账户或法人验证</td></tr>
+<tr><td>费用</td><td>0</td><td>认证 300 元/年（个体户部分场景 30 元，以官方公示为准）</td></tr>
+<tr><td>支付/内购</td><td>❌ 不能开通</td><td>✅ 可开通</td></tr>
+<tr><td>本项目适配</td><td>完全够用（B-1 纯单机无内购）</td><td>用不到，纯增加成本</td></tr>
+<tr><td>变现方式</td><td>仅流量主广告（本项目无）</td><td>内购 + 广告皆可</td></tr>
+</table>
+<div class="warn"><b>⚠️ 高风险提醒：</b>① <b>主体类型注册后基本不可变更</b><span class="tag exp">经验，普遍如此</span>——选个人不能反悔改企业，注册前想清楚；② 个人主体注册数量有限额（一个微信号约可绑 5 个小游戏<span class="tag exp">经验</span>），别乱注册闲置账号占名额。<br/><b>常见卡点</b>：邮箱被占用（头号原因）→ 换新邮箱；管理员微信未实名 → 换本人实名微信；名称撞名 → 注册后在后台改，提审前先微信搜一下。</div>
+<p><b>本项目动作</b>：枫岚用<b>个人主体</b>注册，5~10 分钟。注册完立刻做第 3 步（备案要排队）和第 4 步（抄 AppID）。</p>
+
+<h2>2. 第二步：主体认证（本项目可跳过）</h2>
+<p><b>类比</b>：年度工商背书。</p>
+<ul>
+<li>微信认证<b>不是提审前置条件</b>：个人提审资质清单里没有认证要求；本项目无支付、无高级接口，<b>不认证完全可以上线</b><span class="tag official">官方</span><span class="tag exp">经验</span>。</li>
+<li>若要认证：个人主体约 30 元/年、企业/组织 300 元/年<span class="tag exp">经验，以官方当期公示为准</span>；企业可选「法定代表人人脸识别」免对公打款。</li>
+<li>认证解锁：微信支付、部分高级接口、账号信任标识。</li>
+</ul>
+<div class="good"><b>本项目决策</b>：<b>不认证</b>——无支付诉求，省 300 元/年。将来做内购/云存档排行榜再评估。</div>
+
+<h2>3. 第三步：App 备案（正式上线硬门槛，免费但要排队）</h2>
+<p><b>类比</b>：给 App「上户口」——2023 年 9 月起未备案不得上架<span class="tag official">官方</span>。<b>入口</b>：小游戏后台备案入口。官方指引：developers.weixin.qq.com/minigame/product/record/guidelines</p>
+<ol>
+<li><b>信息填报</b>：主体信息（身份证）+ 负责人信息（手机号、邮箱）+ 小游戏信息（名称、AppID、类目、简介）+ <b>人脸核验</b>（白色/浅色干净背景、无遮挡）。</li>
+<li><b>平台初审</b>（1~2 个工作日）：核对完整性与真实性，保持电话畅通。</li>
+<li><b>工信部短信核验</b>：初审后收 <b>12381</b> 短信，<b>24 小时内</b>登录 beian.miit.gov.cn 完成核验，超时自动驳回。</li>
+<li><b>通管局审核</b>（1~20 个工作日，以实际为准）。</li>
+<li><b>备案成功</b>：下发备案号（如「京 ICP 备 XXXXX 号」），提审时系统自动校验，无需手填。</li>
+</ol>
+<p><b>个人材料</b><span class="tag official">官方</span><span class="tag exp">经验</span>：身份证、本人实名手机号、邮箱、人脸核验、在线签署承诺书。全程免费。</p>
+<p><b>高频驳回</b><span class="tag exp">经验</span>：证件照模糊反光；服务内容描述与游戏实际不符；短信核验超时未做（最高频）；名额被闲置账号占用。</p>
+<p><b>本项目动作</b>：注册后<b>当天提交备案</b>，等待期并行办软著（7.2），两条时间线不冲突。</p>
+
+<h2>4. 第四步：获取 AppID，替换项目占位符（C1）</h2>
+<p><b>类比</b>：门牌号。<b>入口</b>：小游戏后台 →「设置」→「开发设置」（或「账号信息/基本设置」，随后台版本略有差异）→ 抄下 <b>AppID</b><span class="tag official">官方</span>。</p>
+<p><b>代码侧动作</b>（风险等级：低，可逆）：</p>
+<pre><code>// miniprogram/project.config.json
+"appid": "touristappid"  →  "appid": "wxXXXXXXXXXXXXXXXXXXXXXXXX"</code></pre>
+<ul>
+<li>AppSecret 只有对接自己服务器才用得到（本项目用不到），<b>严禁提交进 git 仓库</b>。</li>
+<li>⚠️ 小游戏 AppID 与普通小程序 AppID 不通用<span class="tag exp">经验</span>。</li>
+<li>touristappid 可本地开发预览；<b>正式上传必须真实 AppID</b>（测试号状态无上传按钮）。</li>
+</ul>
+<p><b>本项目动作</b>：拿到 AppID 发我，我改配置 + 重跑四连验证链入库（2 分钟）；或你自己改，改完务必跑验证链。</p>
+
+<h2>5. 第五步：开发者工具关联项目与必要配置</h2>
+<p><b>类比</b>：把机器插到微信这个插座上，并贴好货架标签。</p>
+<h3>5.1 安装与导入</h3>
+<ul>
+<li>下载微信开发者工具（稳定版）：developers.weixin.qq.com/miniprogram/dev/devtools/download.html</li>
+<li>扫码登录 →「导入项目」→ 目录选 <code>D:/Users/00012646/WorkBuddy/星界幸存者/miniprogram</code> → 填 AppID → 类型自动识别为<b>小游戏</b>（目录内已声明 <code>compileType: "game"</code>）→ 不使用云服务。</li>
+<li>暂无真实 AppID 可用「测试号」模式本地跑（上传按钮不可用）。</li>
+</ul>
+<h3>5.2 本项目配置核对表（已就绪，无需改动）</h3>
+<table>
+<tr><th>配置</th><th>当前值</th><th>说明</th></tr>
+<tr><td>竖屏</td><td><code>deviceOrientation: "portrait"</code></td><td>与双摇杆玩法一致</td></tr>
+<tr><td>状态栏</td><td><code>showStatusBar: false</code></td><td>全屏沉浸</td></tr>
+<tr><td>编译类型</td><td><code>compileType: "game"</code></td><td>小游戏形态</td></tr>
+<tr><td>基础库</td><td><code>3.8.12</code></td><td>覆盖绝大多数微信版本</td></tr>
+<tr><td>本地域名校验</td><td><code>urlCheck: false</code></td><td>仅开发期方便调试；上线后本项目零请求，无影响</td></tr>
+<tr><td>主包体积</td><td>49.28KB</td><td>远低于 4MB 上限</td></tr>
+</table>
+<h3>5.3 服务器域名：不需要配置（重点）</h3>
+<p>本项目<b>零网络请求</b>（决策 B-1 纯单机），request/downloadFile/uploadFile 合法域名<b>一个都不填</b>——也没有域名可填（没有服务器）。只有二期做云存档/排行榜（B-2）才需要：买域名+服务器 → ICP 备案 → 后台配合法域名 → 接 SDK。<b>⚠️ 红线</b>：游戏将来一旦发起 <code>wx.request</code> 而域名没配置/没备案，线上直接请求失败。</p>
+<h3>5.4 类目设置（必填，驳回高发区）</h3>
+<ul>
+<li>位置：后台 →「设置」→「服务类目 / 服务内容声明」（部分版本在提审表单填三级类目，两处保持一致）<span class="tag official">官方</span>。</li>
+<li>选：<b>游戏 → 休闲游戏</b>（个人主体开放的游戏类目；幸存者 like 玩法属此类）。</li>
+<li>⚠️ 游戏类目一经选定不可改为普通小程序类目<span class="tag official">官方</span>。</li>
+<li>⚠️ 服务内容如实写：「单机割草战斗游戏，无内购、无广告、无用户充值、无虚拟交易」——产品里也确实没有这些入口，前后一致才不踩「类目不符」<span class="tag exp">经验</span>。</li>
+</ul>
+<h3>5.5 用户隐私保护指引（必填，5 分钟）</h3>
+<p>位置：后台 →「设置」→「服务内容声明」→「用户隐私保护指引」。本项目<b>不调用任何用户信息接口</b>（无 wx.login、无头像昵称、无位置），按「不收集/不使用用户信息」申报即可<span class="tag exp">经验</span>。⚠️ 千万别为「以后可能用」先加登录——加了登录，隐私面、防沉迷、审核难度全部升一个台阶。</p>
+<h3>5.6 未成年人保护与适龄提示</h3>
+<p>本项目纯单机无登录无支付 → <b>不触发强制防沉迷实名接入</b><span class="tag exp">经验</span>。开始画面需标明适龄提示（战斗割草类建议 12+，最终由你定）<span class="tag official">官方</span><span class="tag exp">以当地/审核反馈为准</span>。</p>
+
+<h2>6. 第六步：上传代码（两条路径）</h2>
+<h3>6.1 路径 A：WorkBuddy 发布链（已就绪）</h3>
+<ul>
+<li>状态：应用已注册，代码已归档名下。</li>
+<li>动作：小程序应用（星界幸存者）预览面板 → 右上角「<b>分享</b>」→ 扫码 → 试用版（14 天）。试用版即可开始真机 16 项验证。</li>
+<li>正式版发布需先注册自有小游戏 AppID 并在发布流程中扫码绑定。</li>
+<li><span class="tag unverified">未验证</span>试用版形态对备案/软著的要求，以 WorkBuddy 面板与微信审核实际反馈为准，本指南不打包票。</li>
+</ul>
+<h3>6.2 路径 B：微信开发者工具自传</h3>
+<p>上传前<b>必跑四连验证链</b>（防产物与代码脱节）：</p>
+<pre><code>npm run build
+node tools/sync-miniprogram.mjs
+node tools/smoke-miniprogram.mjs
+node tools/test-save-sanitize.mjs</code></pre>
+<p>全 EXIT 0 才算过。然后：DevTools 右上角「上传」→ 版本号 <code>0.1.0</code> + 备注 → 后台「版本管理 → 开发版本」出现即成功。</p>
+<p><b>常见坑</b>：改了 src 忘了 sync → 传旧产物；touristappid 无上传按钮；传错可删开发版本重传。</p>
+
+<h2>7. 第七步：版本信息、资质文档与测试账号</h2>
+<p><b>类比</b>：投稿时填的稿件信息 + 附件材料。</p>
+<h3>7.1 提审表单必填内容<span class="tag official">官方：腾讯客服 kf.qq.com 小游戏提审资料清单</span></h3>
+<table>
+<tr><th>#</th><th>项</th><th>本项目填法</th></tr>
+<tr><td>1</td><td>服务类目（三级类目）</td><td>游戏 → 休闲游戏</td></tr>
+<tr><td>2</td><td>游戏引擎（选填）</td><td>自研（TypeScript / Canvas 2D）</td></tr>
+<tr><td>3</td><td>版本更新说明</td><td>「0.1.0 首发：双摇杆割草，升级三选一，2 关卡 + Boss」</td></tr>
+<tr><td>4</td><td>游戏截图 + 介绍</td><td>3~5 张实机截图 + 玩法一句话 + 操作说明（文案已备在架构文档 §8）</td></tr>
+<tr><td>5</td><td>测试号</td><td><b>不需要</b>——纯单机无登录，注明「无需登录，打开即玩，全部功能可体验」</td></tr>
+</table>
+<h3>7.2 个人主体资质两件套（必交，提前办）<span class="tag official">官方</span></h3>
+<ol>
+<li><b>《计算机软件著作权登记证书》（软著）</b>：中国版权保护中心在线申请（ccopyright.com.cn），个人免费，周期约 <b>30~60 个工作日</b><span class="tag exp">经验</span>；代理加急 7~10 个工作日（收费，注意辨别真伪）。材料：申请表、源代码前后各 30 页、用户手册——TS 源码可直接导出，<b>我可以帮你生成排版</b>（见第 12 节决策 3）。⚠️ 这是全流程<b>最长的单点</b>，越早越好。</li>
+<li><b>《游戏自审自查报告》</b>：按官方模板填写并<b>手写签名</b>（内容合规、无赌博色情暴力、素材原创已授权）。本项目全自绘素材，天然占优，1 小时可填完。</li>
+</ol>
+<p class="small">非个人主体才需《广电总局版号批文》《文化部备案信息》——本项目个人主体不涉及<span class="tag official">官方</span>。</p>
+<h3>7.3 ⚠️ 健康游戏忠告启动页（当前项目代码缺口）</h3>
+<div class="warn"><b>规范原文</b><span class="tag official">官方：运营规范 2.6.2</span>——<b>游戏开始前必须在画面显著位置全文登载《健康游戏忠告》</b>：<br/>
+<blockquote>抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</blockquote>
+当前 BootScene 只有 0.1 秒加载页，<b>没有忠告页 = 审核驳回高风险项</b>。<br/>
+<b>建议方案（待你拍板，不擅自动代码）</b>：Boot 之后、主菜单之前插一个 1.5~2 秒全屏忠告页（浅色底 + 规范原文 + 适龄提示，点击可跳过）；备案号下来后再补一行。预计改动 1 个文件、30 行内，低风险可逆。</div>
+
+<h2>8. 第八步：提交审核与常见驳回原因</h2>
+<p><b>入口</b>：后台 →「版本管理」→「开发版本」→「提交审核」→ 勾选规则 → 填第 7 节表单 → 上传资质扫描件 → 提交<span class="tag official">官方</span>。<b>扫描件要求</b><span class="tag official">官方</span>：原件或签名复印件，jpg/jpeg/bmp/gif/png，单个 ≤5MB，个人主体落款手写签名。<b>审核时长</b><span class="tag exp">经验</span>：首次通常 1~7 天（常见 1~2 个工作日），资质文件约 24 小时内受理，以官方实际为准。</p>
+<table>
+<tr><th>驳回原因</th><th>本项目风险</th><th>规避手段</th></tr>
+<tr><td>缺软著 / 自审报告</td><td>🔴 必踩（现在还没办）</td><td>提前申请（7.2）</td></tr>
+<tr><td>未完成备案</td><td>🔴 必踩</td><td>注册后当天提交（第 3 步）</td></tr>
+<tr><td>无健康游戏忠告页</td><td>🟡 高</td><td>补启动页（7.3，待拍板）</td></tr>
+<tr><td>类目与内容不符</td><td>🟢 低（如实申报）</td><td>照 5.4 填</td></tr>
+<tr><td>名称侵权 / 撞名</td><td>🟢 低</td><td>提审前微信搜「星界幸存者」</td></tr>
+<tr><td>功能不可用 / 闪退</td><td>🟢 低（冒烟 12/12）</td><td>真机 16 项清单兜底</td></tr>
+<tr><td>诱导分享 / 强制弹窗</td><td>🟢 无此设计</td><td>以后也别加</td></tr>
+<tr><td>素材版权问题</td><td>🟢 低（全自绘）</td><td>自审报告如实签</td></tr>
+</table>
+<p>⚠️ 驳回后：通知中心写明原因 → 整改 → 重新上传再提审。<b>同一原因反复不改 = 恶意申请，从严处理</b><span class="tag official">官方</span>。</p>
+
+<h2>9. 第九步：审核通过 → 发布上线</h2>
+<p><b>入口</b>：后台 →「版本管理」→「审核版本」→「发布」→ <b>即刻全量上线</b><span class="tag official">官方</span><span class="tag exp">经验</span>（小游戏没有应用商店二次审核，点了就是正式服）。</p>
+<ul>
+<li>上线 24 小时检查：真机打开最终版（跑完 16 项清单）；分享卡片正常（<code>onShareAppMessage</code> 已实现，发到文件传输助手测试）；微信搜索能找到（收录有延迟，几天正常）；体验版二维码发朋友试玩；后台确认线上版本 = 0.1.0。</li>
+<li>后续更新：上传新版本号 → 提审 → 通过后点发布覆盖；小版本通常几小时过审<span class="tag exp">经验</span>。</li>
+<li>⚠️ 重大内容变更要重新备案（玩法/情节大改 30 日内重新备案<span class="tag exp">广东通知口径，其他省份以当地为准</span>）——正常迭代不受影响。</li>
+</ul>
+
+<h2>10. 当前项目缺口清单（对着打勾）</h2>
+<table>
+<tr><th>#</th><th>事项</th><th>状态</th><th>谁做</th><th>周期</th><th>备注</th></tr>
+<tr><td>1</td><td>小游戏账号注册（个人主体）</td><td>❌ 未做</td><td>枫岚</td><td>10 分钟</td><td>第 1 节</td></tr>
+<tr><td>2</td><td>工信部备案</td><td>❌ 未做</td><td>枫岚</td><td>1~3 周</td><td>第 3 节，注册后当天提交</td></tr>
+<tr><td>3</td><td>软著申请</td><td>❌ 未做</td><td>枫岚</td><td>30~60 工作日</td><td>7.2；源码 30 页我可帮导出</td></tr>
+<tr><td>4</td><td>游戏自审自查报告</td><td>❌ 未做</td><td>枫岚</td><td>1 小时</td><td>官方模板</td></tr>
+<tr><td>5</td><td>健康游戏忠告启动页 + 适龄提示</td><td>❌ 未做（代码缺口）</td><td><b>待拍板后我做</b></td><td>半天</td><td>7.3 方案</td></tr>
+<tr><td>6</td><td>AppID 替换 touristappid</td><td>❌ 未做</td><td>枫岚提供，我替换</td><td>2 分钟</td><td>C1，第 4 节</td></tr>
+<tr><td>7</td><td>类目设置（休闲游戏）</td><td>❌ 未做</td><td>枫岚</td><td>5 分钟</td><td>5.4</td></tr>
+<tr><td>8</td><td>隐私保护指引申报</td><td>❌ 未做</td><td>枫岚</td><td>5 分钟</td><td>5.5</td></tr>
+<tr><td>9</td><td>游戏截图 3~5 张</td><td>❌ 未做</td><td>枫岚（体验版里截）</td><td>10 分钟</td><td>真机验证时顺便</td></tr>
+<tr><td>10</td><td>真机 16 项验证</td><td>❌ 未做</td><td>枫岚</td><td>10 分钟</td><td>试用版扫码即可</td></tr>
+<tr><td>11</td><td>WorkBuddy 应用注册</td><td>✅ 已完成</td><td>—</td><td>—</td><td><code>wbapp_zz2dl4a7t9zxurkrsVOA8Y</code></td></tr>
+<tr><td>12</td><td>版本号 0.1.0 对齐</td><td>✅ 已完成</td><td>—</td><td>—</td><td>git <code>1aa90c1</code></td></tr>
+<tr><td>13</td><td>服务器域名配置</td><td>➖ 不需要</td><td>—</td><td>—</td><td>零网络请求（B-1）</td></tr>
+<tr><td>14</td><td>测试账号</td><td>➖ 不需要</td><td>—</td><td>—</td><td>无登录</td></tr>
+<tr><td>15</td><td>微信认证</td><td>➖ 跳过</td><td>—</td><td>—</td><td>无支付诉求</td></tr>
+<tr><td>16</td><td>主包体积</td><td>✅ 达标</td><td>—</td><td>—</td><td>49.28KB / 4MB 上限</td></tr>
+</table>
+
+<h2>11. 费用与时间线（个人主体路线：全流程 0 元）</h2>
+<table>
+<tr><th>阶段</th><th>动作</th><th>周期</th><th>费用</th></tr>
+<tr><td>D0（今天）</td><td>注册账号 + 提交备案 + 申请软著 + 点「分享」发试用版</td><td>半小时</td><td>0</td></tr>
+<tr><td>D0~D3</td><td>备案初审 + 短信核验；试用版真机 16 项验证；视拍板结果补忠告页</td><td>3 天</td><td>0</td></tr>
+<tr><td>D3~D14+</td><td>等备案（1~3 周）与软著（1~2 月）并行；准备截图/文案/自审报告</td><td>—</td><td>0</td></tr>
+<tr><td>备齐后</td><td>替换 AppID → DevTools 上传 0.1.0 → 提审（软著 + 自审报告）</td><td>审核 1~7 天</td><td>0</td></tr>
+<tr><td>过审</td><td>发布上线</td><td>即时</td><td>0</td></tr>
+</table>
+<p class="small">企业主体差异：+300 元/年认证费；才能开内购/支付（本项目用不到）；备案材料更多。<b>结论：个人主体足够。</b></p>
+
+<h2>12. 决策点（等你拍板，拍板前不动代码/不改配置）</h2>
+<ol>
+<li><b>主体类型</b>：A. 个人主体（推荐：零费用、材料最简、功能全覆盖）｜B. 企业/个体工商户（若有执照、想留内购空间）｜C. 还没定，先讲更细差异</li>
+<li><b>健康游戏忠告页</b>：A. 现在补上（推荐：跟试用版一起真机验证，正式提审必过这项）｜B. 等正式提审前再说</li>
+<li><b>软著源码材料</b>：A. 我来把 TS 源码导出排版成「前后各 30 页」+ 用户手册｜B. 你自己整理</li>
+</ol>
+
+<h2>附录 A：官方链接清单</h2>
+<table>
+<tr><th>用途</th><th>链接</th></tr>
+<tr><td>注册/后台</td><td>https://mp.weixin.qq.com</td></tr>
+<tr><td>备案官方指引</td><td>https://developers.weixin.qq.com/minigame/product/record/guidelines</td></tr>
+<tr><td>工信部备案系统</td><td>https://beian.miit.gov.cn</td></tr>
+<tr><td>小游戏资质提交指引</td><td>https://fuwu.weixin.qq.com/community/develop/doc/000e047c2486e8355396d42fe5bc01</td></tr>
+<tr><td>提审资料清单（腾讯客服）</td><td>https://kf.qq.com/faq/180112n636fm180112RfUFza.html</td></tr>
+<tr><td>运营规范（含忠告条款）</td><td>https://developers.weixin.qq.com/miniprogram/product/index.html</td></tr>
+<tr><td>开发者工具下载</td><td>https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html</td></tr>
+<tr><td>软著申请</td><td>https://www.ccopyright.com.cn/</td></tr>
+</table>
+
+<h2>附录 B：五个最容易混淆的概念</h2>
+<table>
+<tr><th>混淆对</th><th>一句话分清</th></tr>
+<tr><td>小程序 vs 小游戏</td><td>小游戏是小程序平台里的「游戏形态」，AppID 不通用、提审要软著</td></tr>
+<tr><td>体验版 vs 试用版</td><td>体验版绑你自己的 AppID 给指定成员扫码玩；试用版是 WorkBuddy 托管临时形态，14 天过期</td></tr>
+<tr><td>备案 vs 微信认证</td><td>备案是国家要求（免费）；认证是微信增值服务（300 元/年，可跳过）</td></tr>
+<tr><td>软著 vs 版号</td><td>软著证明「代码是你写的」（免费、慢）；版号是游戏出版许可（内购/棋牌才要，贵且极慢）</td></tr>
+<tr><td>提审 vs 发布</td><td>提审是递材料给编辑部；发布是过审后点一下全量上线，两个独立动作</td></tr>
+</table>
+
+<p class="small" style="margin-top:24px">本指南由微信小程序开发专家基于 2026-10-17 检索的官方文档与项目实际配置撰写；标注「经验」的数值以官方当期公示为准。卡在任何一步，把报错发我。</p>
+
+</div></body></html>

@@ -13,9 +13,25 @@ export interface PlayerSaveData {
     vitality: number; // 永久最大生命提升
     agility: number;  // 永久移动速度提升
   };
+  /** 存档 schema 版本。二期给存档加字段时：v1→v2 迁移函数挂 sanitize() 里，
+   *  老档读旧版→迁移→写新版，全程不清档。当前只有 v1，尚未实现迁移。 */
+  schemaVersion: number;
+  /** 存档写入时刻（Unix epoch ms）——二期云档合并的唯一仲裁依据（新者赢）。
+   *  注意用 Date.now() 而非 platform.now()：后者网页端是 performance.now()
+   *  （页面内单调钟），换设备后两钟不可比；墙钟时间才是跨设备仲裁的正确基础。
+   *  0 = 从未保存过（默认档/被清洗掉时间戳的老档）。 */
+  updatedAt: number;
 }
 
-const SAVE_KEY = 'glm_game_save_v1';
+/** 当前存档 schema 版本。加字段时 +1，并在 sanitize() 写 v→v+1 迁移分支 */
+const SAVE_SCHEMA_VERSION = 1;
+const SAVE_KEY_BASE = 'glm_game_save_v1';
+
+/** 存档键函数化：单机期 saveKey() 与旧常量逐字节一致（一期行为零变化）；
+ *  二期 uid 传入后 key = base_uid，多用户天然隔离，无需改调用方 */
+export function saveKey(uid?: string): string {
+  return uid ? `${SAVE_KEY_BASE}_${uid}` : SAVE_KEY_BASE;
+}
 
 export class SaveManager {
   private static instance: SaveManager;
@@ -43,6 +59,8 @@ export class SaveManager {
         vitality: 0,
         agility: 0,
       },
+      schemaVersion: SAVE_SCHEMA_VERSION,
+      updatedAt: 0, // 尚未保存过；首次 save() 时写入真实时间戳
     };
   }
 
@@ -93,12 +111,22 @@ export class SaveManager {
         }
       });
     }
+    // schema 版本：有限正整数，且不超前于当前版本（防止未实现的未来版本号混入；
+    // 未来迁移落地后，这里改为「高于当前版本 → 走迁移函数」而非回退）
+    if (typeof r.schemaVersion === 'number' && Number.isFinite(r.schemaVersion)) {
+      const v = Math.floor(r.schemaVersion);
+      if (v >= 1 && v <= SAVE_SCHEMA_VERSION) out.schemaVersion = v;
+    }
+    // 写入时刻：有限、非负、不超当前时间+1天（防改未来时间戳影响将来云合并仲裁）
+    if (typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt)) {
+      out.updatedAt = Math.min(Date.now() + 86_400_000, Math.max(0, Math.floor(r.updatedAt)));
+    }
     return out;
   }
 
   public load(): PlayerSaveData {
     try {
-      const raw = platform.storage.getItem(SAVE_KEY);
+      const raw = platform.storage.getItem(saveKey());
       if (raw) {
         // P1-3：过清洗而不是 {...default, ...parsed} 原样展开
         return this.sanitize(JSON.parse(raw));
@@ -110,8 +138,11 @@ export class SaveManager {
   }
 
   public save(): void {
+    // 每次存档都盖上当前 schema 版本与写入时刻（二期云合并的仲裁依据）
+    this.data.schemaVersion = SAVE_SCHEMA_VERSION;
+    this.data.updatedAt = Date.now();
     try {
-      platform.storage.setItem(SAVE_KEY, JSON.stringify(this.data));
+      platform.storage.setItem(saveKey(), JSON.stringify(this.data));
     } catch (e) {
       console.error('保存本地存档失败', e);
     }

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>星界幸存者 · 用户体系与云端部署决策分析</title>
+<style>
+body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:#f7f7fb;color:#222;margin:0;padding:32px;line-height:1.7}
+.wrap{max-width:960px;margin:0 auto;background:#fff;border:1px solid #e5e5ef;border-radius:12px;padding:32px 36px}
+h1{font-size:24px;margin:0 0 8px}h2{font-size:19px;margin-top:34px;border-left:4px solid #bd93f9;padding-left:10px}h3{font-size:16px;margin-top:20px}
+.meta{color:#666;font-size:13px;background:#f4f4fa;padding:10px 14px;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin:12px 0}
+th,td{border:1px solid #e3e3ec;padding:8px 10px;vertical-align:top;text-align:left}
+th{background:#f1effc}code{background:#f3f3f7;padding:1px 6px;border-radius:4px;font-size:12.5px}
+pre{background:#f6f6fa;border:1px solid #e5e5ef;border-radius:8px;padding:12px 14px;font-size:12.5px;overflow-x:auto}
+.tip{background:#fffbe8;border:1px solid #f0df9a;padding:12px 14px;border-radius:8px;font-size:14px}
+.warn{background:#fdeeee;border:1px solid #f3c1c1;padding:12px 14px;border-radius:8px;font-size:14px}
+.good{background:#eafaf0;border:1px solid #b9e6c8;padding:12px 14px;border-radius:8px;font-size:14px}
+ol li,ul li{margin:6px 0}.small{font-size:12.5px;color:#666}
+</style></head><body><div class="wrap">
+
+<h1>🎮 星界幸存者 · 用户体系与云端部署决策分析</h1>
+<div class="meta">日期 2026-10-17 ｜ 适用版本 0.1.0（首发前）｜ 性质：架构决策分析<br/>
+事实基础：<code>src/core/SaveData.ts</code>、<code>src/platform/Platform.ts</code> 实际代码逐行核对（2026-10-17），非概念稿<br/>
+关联：docs/launch-plan.md（决策 B）｜ docs/publish-guide.md（发布清单）｜ docs/miniprogram-architecture.md（双端架构）</div>
+
+<div class="tip"><b>结论先行：</b>① 首发不做用户体系和云端，<b>决策成立</b>——单机幸存者首发验证核心循环，用户体系救不了不好玩的游戏，只会放大审核面和运维面；② 纯单机小游戏<b>完全可以算正式发布</b>，「正式」的定义在平台侧（微信审核通过+点发布），不在有没有后端；③ 二期补登录<b>完全可行</b>，Platform 抽象层让游戏逻辑零改动；但有三个数据模型级缺口（<code>updatedAt</code> 时间戳 / <code>saveKey(uid)</code> 键函数化 / <code>schemaVersion</code> 版本号）<b>现在补合计 &lt;1 小时，将来补要动存档兼容</b>；④ 二期 B-2（WorkBuddy 云）验证通过后约 1~2 周，B-3（自建）约 1~2 月起；⑤ 最大不确定项：云 SDK 在小游戏形态兼容性<b>未验证</b>（launch-plan R4 🔴），必须先试用版验证再接入。</div>
+
+<h2>1. 当前事实盘点（代码逐行核实）</h2>
+<table>
+<tr><th>组件</th><th>现状</th><th>关键事实</th></tr>
+<tr><td><code>Platform.storage</code></td><td>StorageLike：<code>getItem(key): string | null</code> / <code>setItem(key, value): void</code></td><td><b>同步签名</b>。Web=localStorage，小程序=wx.getStorageSync/setStorageSync</td></tr>
+<tr><td><code>PlayerSaveData</code></td><td>{ gold, unlockedStages, currentSkin, unlockedSkins[], talents{3项} }</td><td><b>无 updatedAt、无 schemaVersion、无 uid</b></td></tr>
+<tr><td><code>SAVE_KEY</code></td><td><code>const SAVE_KEY = 'glm_game_save_v1'</code>（L18）</td><td><b>单例常量</b>，全局唯一键，不区分用户</td></tr>
+<tr><td><code>SaveManager</code></td><td>load = read → sanitize → 运行时；save = stringify → setItem</td><td>sanitize 白名单（12 断言）就是云 schema 的<b>现成蓝本</b></td></tr>
+<tr><td>写出口唯一性</td><td>全游戏仅 save() 内一处 setItem</td><td>天然「云同步挂点」，保持唯一</td></tr>
+<tr><td>网络代码</td><td>零（无 wx.request/fetch/SDK）</td><td>首发零后端，干净</td></tr>
+<tr><td>用户体系</td><td>无</td><td>无 wx.login/openid，无隐私数据面</td></tr>
+</table>
+<p><b>一句话</b>：逻辑与存储已分层（Platform），这是最大既有红利；缺的是数据模型的时间戳/版本/多用户键<b>三块砖</b>。</p>
+
+<h2>2. 问题一：首发不做用户体系和云端，是否合理？</h2>
+<div class="good"><b>结论：合理，推荐维持 B-1。</b>这不是权宜之计，是这个阶段的最优解。</div>
+<h3>支持「不做」的因素</h3>
+<table>
+<tr><th>因素</th><th>说明</th></tr>
+<tr><td>核心验证目标</td><td>首发验证「割草 core loop 好不好玩」。玩法不成立时，用户体系只是给空商场装会员系统</td></tr>
+<tr><td>审核面</td><td>无登录 = 无授权弹窗（运营规范禁止启动自动弹窗索权）、隐私指引可申报「不收集」，审核路径最短</td></tr>
+<tr><td>运维面</td><td>零后端 = 零服务器、零域名备案、零 HTTPS、零数据库、零凌晨三点被告警叫醒</td></tr>
+<tr><td>成本面</td><td>B-3 自建后端备案 15~20 天起，纯负担</td></tr>
+<tr><td>存档已有底线</td><td>sanitize（P1-3）已封死改档刷钱；单机无排行榜无交易，<b>作弊无收益场景</b></td></tr>
+</table>
+<h3>「不做」的代价（如实披露）</h3>
+<table>
+<tr><th>代价</th><th>影响</th><th>补救时点</th></tr>
+<tr><td>换设备/清缓存存档丢失</td><td>单机标准形态，用户教育成本低</td><td>二期云存档</td></tr>
+<tr><td>无留存抓手/无账号召回</td><td>影响长期运营天花板，不影响首发验证</td><td>阶段 3</td></tr>
+<tr><td>无后台行为数据</td><td>难度曲线只能体感调</td><td>二期埋点</td></tr>
+<tr><td>本地存档可被改机工具改</td><td>sanitize 只防脏数据不防恶意；单机自嗨无外部性</td><td>上排行榜再谈服务端校验</td></tr>
+</table>
+<p><b>权衡结论</b>：代价全部落在「运营期」，收益（快首发、低风险、窄合规面）全部落在「验证期」。首发选验证期最优解，运营期问题用二期解决——<b>分阶段，不一步到位</b>。</p>
+
+<h2>3. 问题二：不含用户系统和后端，能算正式发布吗？</h2>
+<div class="good"><b>结论：能算，而且这就是多数单机小游戏的标准发布形态。</b>「正式发布」是<b>平台侧概念</b>：通过微信审核 + 后台点「发布」，全量用户可见、可搜索、可分享。微信在架休闲小游戏里无账号单机形态占相当比例，平台从不要求小游戏必须有用户系统。</div>
+<h3>本项目正式发布需满足的条件（对照 publish-guide §10 缺口清单）</h3>
+<table>
+<tr><th>类别</th><th>条件</th><th>当前状态</th></tr>
+<tr><td>账号</td><td>小游戏 AppID（个人主体免费，游戏类目）</td><td>⏳ 枫岚注册中</td></tr>
+<tr><td>资质</td><td>工信部备案</td><td>⏳ 待提交</td></tr>
+<tr><td>资质</td><td>软著 + 游戏自审自查报告（个人两件套）</td><td>⏳ 待办理</td></tr>
+<tr><td>代码</td><td>AppID 替换 touristappid（C1）</td><td>⏳</td></tr>
+<tr><td>合规</td><td>健康游戏忠告启动页（<b>当前代码缺口</b>）</td><td>❌ 待补</td></tr>
+<tr><td>后台</td><td>类目（游戏-休闲游戏）+ 隐私指引（不收集用户信息）</td><td>⏳</td></tr>
+<tr><td>质量</td><td>真机 16 项验证清单</td><td>⏳ 试用版可验</td></tr>
+</table>
+<p><b>注意：清单里没有一项是「后端/用户系统」</b>——这本身就是答案。纯单机不妨碍正式发布，它只影响发布之后的运营想象力。</p>
+
+<h2>4. 问题三：二期补登录的可行性、成本与现阶段预留</h2>
+<h3>4.1 可行性：高，核心红利已预留</h3>
+<p>Platform 抽象层设计红利在此兑现：<b>game 逻辑一行不感知存在哪</b>。二期加云端 = 新增 <code>CloudStorage</code> 实现 + <code>detect()</code> 注入（架构文档 §6 已写明），34 个游戏模块零改动。</p>
+<h3>4.2 改造成本分解</h3>
+<table>
+<tr><th>层</th><th>改造内容</th><th>量级</th><th>说明</th></tr>
+<tr><td>游戏逻辑/引擎</td><td><b>零改动</b></td><td>0</td><td>Platform 抽象红利</td></tr>
+<tr><td>SaveData.ts</td><td>三处数据模型预留（4.3）</td><td>小（&lt;1h）</td><td>现在做几乎免费，将来做要动存档兼容</td></tr>
+<tr><td>SaveManager</td><td>存档键 uid 化 + 云同步挂点</td><td>小（半天）</td><td>挂点已天然存在（写出口唯一）</td></tr>
+<tr><td>新增 CloudStorage</td><td>implements StorageLike，本地双写 + 异步云同步队列</td><td>中（1~2 天）</td><td>同步签名不变是设计关键（4.4）</td></tr>
+<tr><td>新增登录链路</td><td>wx.login→code→后端换 openid/会话 + 游客模式降级</td><td>中（1~2 天含联调）</td><td>标准链路</td></tr>
+<tr><td>后端 B-2</td><td>WorkBuddy 云（players 表 + SDK）</td><td>中（2~3 天）</td><td><b>前提：SDK 小游戏兼容先验证</b></td></tr>
+<tr><td>后端 B-3</td><td>自建 FastAPI+DB+HTTPS+域名备案</td><td>大（1~2 月起）</td><td>备案 15~20 天 + 全套运维</td></tr>
+<tr><td>隐私合规</td><td>隐私指引从「不收集」改为申报 openid+存档</td><td>小（半天）</td><td>审核时登录流程是审查点</td></tr>
+</table>
+<p><b>合计</b>：B-2 路径验证通过后约 <b>1~2 周</b>；B-3 路径 <b>1~2 月起</b>且持续运维。</p>
+<h3>4.3 现阶段必须留的活（三块砖）</h3>
+<div class="tip">以下为方案示意，<b>待枫岚拍板后实施</b>。每项低风险、可逆、不引入任何依赖。</div>
+<p><b>砖 1：<code>updatedAt</code> 时间戳</b>——云档冲突解决的唯一依据（两本存档谁新听谁）：</p>
+<pre><code>export interface PlayerSaveData {
+  gold: number;
+  updatedAt: number;   // 新增：platform.now()，二期云档合并裁决依据
+}
+// save() 写入前：this.data.updatedAt = platform.now();
+// sanitize() 增加钳制：有限数、非负、不超当前时间+1天（防改未来时间戳）</code></pre>
+<p><b>砖 2：存档键函数化 <code>saveKey(uid)</code></b>——从单机单键到多用户多键，键模式即数据模型骨架：</p>
+<pre><code>const SAVE_KEY_BASE = 'glm_game_save_v1';
+const saveKey = (uid?: string) =&gt; uid ? `${SAVE_KEY_BASE}_${uid}` : SAVE_KEY_BASE;
+// 单机期调用 saveKey()（行为与现在完全一致）；二期 uid = openid</code></pre>
+<p><b>砖 3：<code>schemaVersion</code> 版本号</b>——云档演进的显式迁移点，将来改字段可「读旧版→迁移→写新版」，不清档：</p>
+<pre><code>export interface PlayerSaveData {
+  schemaVersion: number;  // 初始 = 1；未来加字段时 v1→v2 迁移函数挂这里
+}</code></pre>
+<p><b>合计成本</b>：SaveData.ts 约 +25 行；test-save-sanitize.mjs 断言 12→15（updatedAt 钳制 / schemaVersion 迁移 / uid 键隔离）；验证链四连跑一次。<b>不动任何游戏逻辑，不动现有存档语义</b>（老存档缺三字段 → sanitize 补默认，天然兼容）。</p>
+<h3>4.4 现阶段不要做的（防止「预留」变「预烂」）</h3>
+<table>
+<tr><th>别做</th><th>原因</th></tr>
+<tr><td>不预接任何云 SDK</td><td>launch-plan R4：小游戏形态兼容未验证；预接=把未验证依赖焊进主力包</td></tr>
+<tr><td>不加登录按钮</td><td>无后端时点了没反应，且过审带出登录审查面</td></tr>
+<tr><td>不提前建后端数据表</td><td>表结构由二期真实需求定，现在定大概率返工</td></tr>
+<tr><td>不改 StorageLike 同步签名为异步</td><td>游戏逻辑全是同步语义（init 读一次/save 写一次），异步化=污染全部调用方。<b>正确姿势：CloudStorage 内部异步、对外同步</b>（本地优先 local-first：本地即时写、后台补同步、断网静默降级）</td></tr>
+</table>
+<h3>4.5 二期接入时的文件级图纸（届时执行，现在不碰）</h3>
+<pre><code>src/platform/Platform.ts     ← detect() 增加 CloudStorage 注入分支（+3 行）
+src/platform/CloudStorage.ts ← 新文件：implements StorageLike，本地 storage + 云同步队列
+src/services/auth.ts         ← 新文件：wx.login → code → 后端换会话；游客模式
+src/services/cloudSync.ts    ← 新文件：登录拉云档 → sanitize → updatedAt 仲裁 → 双写
+src/scenes/MenuScene.ts      ← 加「微信登录/云存档」入口（二期动这一个文件）
+后端                          ← players 表字段直接镜像 PlayerSaveData（sanitize 白名单即 schema）</code></pre>
+<p><b>合并策略</b>：登录后云档 vs 本地档按 <code>updatedAt</code> 新者优先；服务端存档同样过 <code>sanitize()</code>（防脏云档）——12 断言回归已就绪。</p>
+
+<h2>5. 分阶段实施路线图</h2>
+<table>
+<tr><th>阶段</th><th>时机</th><th>内容</th><th>前置条件</th><th>出口判据</th></tr>
+<tr><td><b>0. 单机首发 + 留砖</b></td><td>现在→上线</td><td>纯单机发布；完成 4.3 三块砖；补忠告页</td><td>注册/备案/软著推进</td><td>微信审核通过，0.1.0 全量上线</td></tr>
+<tr><td><b>1. 数据观察</b></td><td>上线后 2~4 周</td><td>看留存/通关率/分享率（平台后台基础数据）</td><td>已上线</td><td>核心循环成立→进阶段 2；不成立→用户体系救不了，先改玩法</td></tr>
+<tr><td><b>2. 云存档（B-2）</b></td><td>阶段 1 判据通过后</td><td>① 试用版验证云 SDK 小游戏兼容（R4 出清）② 灰度：老用户首次登录本地上传合并 ③ CloudStorage 注入</td><td>SDK 兼容验证通过</td><td>换设备不丢档，断网可玩</td></tr>
+<tr><td><b>3. 社交/排行</b></td><td>云存档稳定后</td><td>开放数据域排行榜 / 微信关系链</td><td>阶段 2 稳定</td><td>排行榜数据走开放数据域，与逻辑隔离</td></tr>
+</table>
+<h3>各方案风险与前提</h3>
+<table>
+<tr><th>方案</th><th>风险</th><th>前提条件</th></tr>
+<tr><td>A. 一期都不做用户体系（当前路径）</td><td>🟢 天花板限于单机；无数据抓手</td><td>接受单机生命周期——休闲小游戏大量如此，阶段 2/3 门敞开</td></tr>
+<tr><td>B. B-2 WorkBuddy 云（二期推荐）</td><td>🔴 SDK 小游戏兼容未验证；🟡 隐私面扩大；🟡 资源点</td><td><b>必须先试用版验证再接</b>（R4 铁律）；openid 存档申报隐私指引</td></tr>
+<tr><td>C. B-3 自建后端</td><td>🔴 备案+HTTPS+运维全套；成本最高</td><td>有长期维护精力；个人开发者不推荐</td></tr>
+</table>
+
+<h2>6. 一句话原理</h2>
+<p>平台抽象层 = <b>电源转换头</b>：二期上云不是换机器，是加一个「云端插头」（CloudStorage）；而 updatedAt / saveKey(uid) / schemaVersion 三块砖 = <b>机器上预留的全球通用电压铭牌</b>——现在贴上去一行代码的事，等机器焊死了再改，就得拆机。</p>
+
+<h2>7. 待枫岚拍板</h2>
+<ol>
+<li><b>阶段 0 是否现在做 4.3 三块砖</b>：A. 做（推荐，&lt;1h，低风险可逆，为二期省出存档兼容大坑）｜B. 等二期再说（接受将来多花 1~2 天做迁移 + 老用户清档风险）</li>
+<li><b>二期路径倾向</b>：A. B-2 WorkBuddy 云（推荐，先验证再接入）｜B. B-3 自建 ｜C. 到时再定</li>
+</ol>
+
+<p class="small" style="margin-top:24px">本分析基于 2026-10-17 对项目实际代码的逐行核对；标注「未验证」项以官方文档与实测为准。</p>
+</div></body></html>

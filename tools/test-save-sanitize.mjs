@@ -55,7 +55,7 @@ globalThis.localStorage = {
   setItem: (k, v) => { storage[k] = String(v); },
 };
 
-const { SaveManager } = await import(modUrl(path.join('core', 'SaveData.js')));
+const { SaveManager, saveKey } = await import(modUrl(path.join('core', 'SaveData.js')));
 const { STAGES } = await import(modUrl(path.join('config', 'stages.js')));
 
 /* ========== 3. 断言 ========== */
@@ -88,6 +88,9 @@ check('天赋 vitality -5 → 钳 0', d.talents.vitality, 0);
 check('天赋 agility 非数 → 回默认 0', d.talents.agility, 0);
 check('假皮肤过滤 + 默认皮兜底', d.unlockedSkins.sort(), ['dark_witch', 'default_pink']);
 check('佩戴假皮肤 → 收回默认皮', d.currentSkin, 'default_pink');
+// 三块砖（二期预留）：版本号/时间戳钳制（2026-10-18 P2）
+check('超前 schemaVersion 99 → 钳当前 1', d.schemaVersion, 1);
+check('缺 updatedAt → 回默认 0', d.updatedAt, 0);
 
 // 场景 B：正常存档不误伤（单例已创建，直接改 data 走一遍等价路径）
 storage = {
@@ -97,6 +100,8 @@ storage = {
     currentSkin: 'dark_witch',
     unlockedSkins: ['default_pink', 'dark_witch'],
     talents: { strength: 3, vitality: 1, agility: 2 },
+    schemaVersion: 1,
+    updatedAt: 1750000000000,
   }),
 };
 const { SaveManager: SM2 } = await import(modUrl(path.join('core', 'SaveData.js')) + '?fresh=1');
@@ -105,12 +110,17 @@ check('正常金币原样保留', d.gold, 1234);
 check('正常关卡原样保留', d.unlockedStages, 2);
 check('正常皮肤原样保留', d.currentSkin, 'dark_witch');
 check('正常天赋原样保留', d.talents, { strength: 3, vitality: 1, agility: 2 });
+check('合法 updatedAt 原样保留', d.updatedAt, 1750000000000);
 
 // 场景 C：完全坏档（非 JSON）→ 整档回默认
 storage = { glm_game_save_v1: '{broken json!!' };
 const { SaveManager: SM3 } = await import(modUrl(path.join('core', 'SaveData.js')) + '?fresh=2');
 d = SM3.getInstance().data;
 check('坏 JSON → 金币回默认 50', d.gold, 50);
+
+// 场景 D：saveKey 键函数化（单机期与旧常量逐字节一致；二期 uid 天然隔离）
+check('saveKey() 无参 = 旧常量', saveKey(), 'glm_game_save_v1');
+check('saveKey(uid) = base_uid', saveKey('abc123'), 'glm_game_save_v1_abc123');
 
 fs.rmSync(tmpDir, { recursive: true, force: true });
 console.log(
