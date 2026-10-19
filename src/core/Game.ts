@@ -107,9 +107,8 @@ export class Game {
     // 导致 scene_*_click 被触发两次（点一次升级卡、点一次暂停会"跳两下"）。
     // 解法：touchend 派发后在短时间内忽略随后的合成 click。
     this.canvas.addEventListener('click', (e) => {
-      // A4：若刚处理过 touchend，跳过本次合成 click
-      if (this.suppressNextClick) {
-        this.suppressNextClick = false;
+      // A4：touchend 后短窗内的合成 click 才吞掉，不影响后续真实鼠标 click
+      if (Date.now() < this.suppressClickUntil) {
         return;
       }
       this.emitSceneClick(e.clientX, e.clientY);
@@ -117,15 +116,15 @@ export class Game {
     this.canvas.addEventListener('touchend', (e) => {
       const t = e.changedTouches?.[0];
       if (t) {
-        // A4：标记本次 touch 已处理，短窗内吞掉随后的合成 click
-        this.suppressNextClick = true;
+        // A4：标记 500ms 窗口，窗口内吞掉随后的合成 click（不影响窗口外真实 click）
+        this.suppressClickUntil = Date.now() + 500;
         this.emitSceneClick(t.clientX, t.clientY);
       }
     });
   }
 
-  /** A4：双触发去重标记（touchend 处理后短窗内吞掉随后的合成 click） */
-  private suppressNextClick = false;
+  /** A4：双触发去重——touchend 后 500ms 内吞掉合成 click，窗口外不拦 */
+  private suppressClickUntil = 0;
 
   /** 根据当前场景名派发点击（如 scene_menu_click、scene_play_click） */
   private emitSceneClick(clientX: number, clientY: number): void {

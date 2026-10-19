@@ -336,9 +336,13 @@ export class PlayScene extends Scene {
 
     // A2：单击补枪——单击左键必立即出一发，不受冷却限制（连发行为不变）
     const clickShot = this.game.input.consumeClickShot();
+    // A2 硬伤修复：点击位置离玩家太近时 getAim 返回 null，用移动方向或默认朝右兜底，
+    // 确保"单击必定出一发"不因 aimDir=null 落空
+    const fallbackAim = (moveInput.x !== 0 || moveInput.y !== 0) ? moveInput : { x: 1, y: 0 };
+    const fireAim = (clickShot && !aimDir) ? fallbackAim : aimDir;
 
     for (const w of this.weapons) {
-      w.update(dt, this.player, this.enemies, aimDir, clickShot && w.manual);
+      w.update(dt, this.player, this.enemies, fireAim, clickShot && w.manual);
       w.updateProjectiles(dt, this.enemies, this.onEnemyHit);
     }
 

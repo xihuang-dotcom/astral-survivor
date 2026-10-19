@@ -38,8 +38,8 @@ export abstract class Weapon {
     // A1：冷却常时走表——先减 dt，再判 manual 早退。
     // 否则无输入时整个 return，cooldownTimer 冻结，手感上"按了也放不出炮"。
     this.cooldownTimer -= dt;
-    // 手动武器：没有瞄准输入就不开火
-    if (this.manual && !aimDir) return;
+    // 手动武器：没有瞄准输入就不开火（A2 例外：fireNow 强制开火时跳过此早退）
+    if (this.manual && !aimDir && !fireNow) return;
     if (fireNow || this.cooldownTimer <= 0) {
       const fired = this.fire(player, enemies, aimDir);
       if (fired) {
