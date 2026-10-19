@@ -30,11 +30,17 @@ export abstract class Weapon {
     this.manual = manual;
   }
 
-  public update(dt: number, player: Player, enemies: Enemy[], aimDir: AimDir = null): void {
+  /**
+   * @param fireNow 单击补枪：为 true 时忽略冷却强制开火一次（由 consumeClickShot 驱动），
+   *                仅对 manual 武器生效；开火成功后照常重置冷却。
+   */
+  public update(dt: number, player: Player, enemies: Enemy[], aimDir: AimDir = null, fireNow = false): void {
+    // A1：冷却常时走表——先减 dt，再判 manual 早退。
+    // 否则无输入时整个 return，cooldownTimer 冻结，手感上"按了也放不出炮"。
+    this.cooldownTimer -= dt;
     // 手动武器：没有瞄准输入就不开火
     if (this.manual && !aimDir) return;
-    this.cooldownTimer -= dt;
-    if (this.cooldownTimer <= 0) {
+    if (fireNow || this.cooldownTimer <= 0) {
       const fired = this.fire(player, enemies, aimDir);
       if (fired) {
         this.cooldownTimer = this.config.cooldown * this.cooldownScale();

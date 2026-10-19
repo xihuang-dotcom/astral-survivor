@@ -46,6 +46,8 @@ export class InputManager {
 
   // 翻滚请求队列（供 Player 消费一次）
   private dodgeQueued = false;
+  // 单击补枪队列（A2：单击左键必须立即出一发，不受冷却限制）
+  private clickQueued = false;
   // 翻滚按钮区域（右下角，由 PlayScene 每帧同步）
   public dodgeButton = { x: 0, y: 0, r: 44 };
 
@@ -62,7 +64,12 @@ export class InputManager {
   private boundTouchEnd = (e: TouchEvent) => this.handleTouchEnd(this.eventTouches(e));
   private boundTouchCancel = (e: TouchEvent) => this.handleTouchEnd(this.eventTouches(e));
   private boundMouseDown = (e: MouseEvent) => {
-    if (e.button === 0) { this.mouseDown = true; this.mouseX = e.clientX; this.mouseY = e.clientY; }
+    if (e.button === 0) {
+      this.mouseDown = true;
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+      this.clickQueued = true; // A2：单击必触发一次补枪
+    }
   };
   private boundMouseUp = (e: MouseEvent) => {
     if (e.button === 0) this.mouseDown = false;
@@ -71,6 +78,28 @@ export class InputManager {
     this.mouseX = e.clientX;
     this.mouseY = e.clientY;
   };
+  // A5：失焦清输入——切窗口/切后台后 mouseDown/keys 卡住会导致回来看到角色乱走乱开火
+  private boundBlur = () => this.clearInputState();
+  private boundVisibility = () => {
+    if (typeof document !== 'undefined' && document.hidden) this.clearInputState();
+  };
+
+  /** 清空持续型输入状态（失焦/切后台兜底，防止输入卡住） */
+  private clearInputState(): void {
+    this.mouseDown = false;
+    this.keys.clear();
+    this.moveStick.active = false;
+    this.moveStick.touchId = null;
+    this.moveStick.vecX = 0;
+    this.moveStick.vecY = 0;
+    this.aimStick.active = false;
+    this.aimStick.touchId = null;
+    this.aimStick.vecX = 0;
+    this.aimStick.vecY = 0;
+    // 单击/翻滚这类一次性请求若卡在队列里，失焦后不应补触发
+    this.clickQueued = false;
+    this.dodgeQueued = false;
+  }
 
   private readonly canvasRef: HTMLCanvasElement;
 
@@ -82,6 +111,7 @@ export class InputManager {
     if (!platform.isMini) {
       this.setupKeyboard();
       this.setupMouse(canvas);
+      this.setupBlurClear();
     }
     this.setupTouch(canvas);
   }
@@ -95,6 +125,10 @@ export class InputManager {
       window.removeEventListener('keyup', this.boundKeyUp);
       window.removeEventListener('mouseup', this.boundMouseUp);
       window.removeEventListener('mousemove', this.boundMouseMove);
+      window.removeEventListener('blur', this.boundBlur);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.boundVisibility);
     }
     const c = this.canvasRef;
     c.removeEventListener('touchstart', this.boundTouchStart);
@@ -148,6 +182,12 @@ export class InputManager {
     canvas.addEventListener('mousedown', this.boundMouseDown);
     window.addEventListener('mouseup', this.boundMouseUp);
     window.addEventListener('mousemove', this.boundMouseMove);
+  }
+
+  /** A5：失焦/切后台清输入（仅网页端注册，小程序无 window/document） */
+  private setupBlurClear(): void {
+    window.addEventListener('blur', this.boundBlur);
+    document.addEventListener('visibilitychange', this.boundVisibility);
   }
 
   /* ========== 触摸：左右半屏分流 ========== */
@@ -265,6 +305,15 @@ export class InputManager {
   public consumeDodge(): boolean {
     if (this.dodgeQueued) {
       this.dodgeQueued = false;
+      return true;
+    }
+    return false;
+  }
+
+  /** 消费一次单击补枪请求（A2：单击左键必立即射出一发） */
+  public consumeClickShot(): boolean {
+    if (this.clickQueued) {
+      this.clickQueued = false;
       return true;
     }
     return false;

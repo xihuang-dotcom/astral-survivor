@@ -72,7 +72,26 @@ export class PlayScene extends Scene {
     console.log('[PlayScene] 战斗开启');
     this.initGameState();
     this.setupInput();
+    // B2：切后台兜底存档钩子（visibilitychange 时写一次本地存档）
+    this.setupVisibilitySave();
   }
+
+  /**
+   * B2：document 切到后台（hidden）时触发一次本地存档写入。
+   * 用现成的 SaveManager.save()，不新造存档系统。
+   * 仅网页端注册（小程序无 document）；destroy 时解绑防泄漏。
+   */
+  private setupVisibilitySave(): void {
+    if (typeof document === 'undefined') return;
+    document.addEventListener('visibilitychange', this.handleVisibilitySave);
+    window.addEventListener('blur', this.handleVisibilitySave);
+  }
+
+  private handleVisibilitySave = (): void => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      SaveManager.getInstance().save();
+    }
+  };
 
   private initGameState(): void {
     const stageId = this.game.context.selectedStageId || 1;
@@ -308,8 +327,11 @@ export class PlayScene extends Scene {
     };
     const aimDir = this.game.input.getAim(playerScreen);
 
+    // A2：单击补枪——单击左键必立即出一发，不受冷却限制（连发行为不变）
+    const clickShot = this.game.input.consumeClickShot();
+
     for (const w of this.weapons) {
-      w.update(dt, this.player, this.enemies, aimDir);
+      w.update(dt, this.player, this.enemies, aimDir, clickShot && w.manual);
       w.updateProjectiles(dt, this.enemies, this.onEnemyHit);
     }
 
@@ -606,6 +628,11 @@ export class PlayScene extends Scene {
   }
 
   public destroy(): void {
+    // B2：解绑切后台存档钩子，防监听泄漏
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilitySave);
+      window.removeEventListener('blur', this.handleVisibilitySave);
+    }
     this.enemies = [];
     this.enemyBullets = [];
     this.gems = [];
