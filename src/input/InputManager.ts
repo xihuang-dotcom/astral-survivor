@@ -22,7 +22,7 @@ function makeStick(): StickState {
 /**
  * 双摇杆输入管理器（移动端优先）
  * 左半屏触摸 = 移动摇杆，右半屏触摸 = 瞄准/开火摇杆（推住才开火）
- * PC：WASD 移动 + 鼠标指向瞄准（按住左键开火）+ 空格翻滚
+ * PC：WASD 移动 + 鼠标指向瞄准（单击或按住左键开火）+ 空格翻滚
  */
 
 /** 触摸的最小数据结构：小游戏桥接层直接注入，不经过 DOM 事件 */
@@ -54,7 +54,10 @@ export class InputManager {
   private boundKeyDown = (e: KeyboardEvent) => {
     this.keys.add(e.code);
     if (e.code === 'Space') {
-      this.dodgeQueued = true;
+      // A6：e.repeat 过滤——长按空格时浏览器会持续触发 keydown（repeat=true），
+      // 不过滤会让 dodgeQueued 被反复置 true，翻滚在冷却未到时被"排队"吞掉，
+      // 表现为"按住空格翻滚发不出/翻滚时灵时不灵"。只在真实首次按下时排队。
+      if (!e.repeat) this.dodgeQueued = true;
       e.preventDefault();
     }
   };

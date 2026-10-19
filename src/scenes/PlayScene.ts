@@ -66,6 +66,8 @@ export class PlayScene extends Scene {
   /** 玩家手动暂停（P1-1）：逻辑冻结、画面保留、点击遮罩恢复 */
   private isPaused = false;
   private upgradeOptions: UpgradeOption[] = [];
+  /** B1：待弹出的升级次数（一次吃多颗宝石连升多级时排队，防吞级） */
+  private pendingLevelUps = 0;
 
   /* ========== 生命周期 ========== */
   public init(): void {
@@ -185,6 +187,11 @@ export class PlayScene extends Scene {
         this.upgradeOptions[i].apply();
         this.isLevelUpPaused = false;
         this.upgradeOptions = [];
+        // B1：还有排队的升级，紧接着弹下一个
+        this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
+        if (this.pendingLevelUps > 0) {
+          this.triggerLevelUp();
+        }
         return;
       }
     }
@@ -406,10 +413,15 @@ export class PlayScene extends Scene {
         this.player.exp += g.value;
         this.particles.emitBurst(g.x, g.y, '#50fa7b', 4, 80, 2, 0.25);
         this.gems.splice(i, 1);
-        if (this.player.exp >= this.player.nextLevelExp) {
+        // B1：升级吞级队列——一次吃多颗宝石可能连升多级，逐级排队弹窗，
+        // 不让后面的升级被"吞"掉（原版一次 triggerLevelUp 会覆盖前一次的 upgradeOptions）。
+        while (this.player.exp >= this.player.nextLevelExp) {
           this.player.exp -= this.player.nextLevelExp;
           this.player.level += 1;
           this.player.nextLevelExp = Math.floor(this.player.nextLevelExp * 1.45);
+          this.pendingLevelUps += 1;
+        }
+        if (this.pendingLevelUps > 0 && !this.isLevelUpPaused) {
           this.triggerLevelUp();
         }
       } else if (g.dead) {
@@ -458,8 +470,8 @@ export class PlayScene extends Scene {
     this.renderHUD(ctx);
     this.renderBossBar(ctx);
 
-    // 移动端翻滚按钮（战斗中常驻右下角）
-    if (!this.gameOver && !this.isVictory) {
+    // 移动端翻滚按钮（战斗中常驻右下角）——A3：PC 端不画，PC 用空格翻滚
+    if (!this.gameOver && !this.isVictory && platform.isMini) {
       this.game.input.renderDodgeButton(ctx);
     }
 

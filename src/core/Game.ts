@@ -102,14 +102,30 @@ export class Game {
     // 网页：鼠标 click + 触摸 touchend 直达 canvas（canvas 为 100vw/100vh 全屏）；
     // 小程序：触摸由 miniprogram/game.js 桥接后同样派发到 canvas。
     // MenuScene/PlayScene 的 scene_*_click 零改动。
+    //
+    // A4：双触发去重——触屏浏览器一次点击会同时派发 touchend + click（合成鼠标事件），
+    // 导致 scene_*_click 被触发两次（点一次升级卡、点一次暂停会"跳两下"）。
+    // 解法：touchend 派发后在短时间内忽略随后的合成 click。
     this.canvas.addEventListener('click', (e) => {
+      // A4：若刚处理过 touchend，跳过本次合成 click
+      if (this.suppressNextClick) {
+        this.suppressNextClick = false;
+        return;
+      }
       this.emitSceneClick(e.clientX, e.clientY);
     });
     this.canvas.addEventListener('touchend', (e) => {
       const t = e.changedTouches?.[0];
-      if (t) this.emitSceneClick(t.clientX, t.clientY);
+      if (t) {
+        // A4：标记本次 touch 已处理，短窗内吞掉随后的合成 click
+        this.suppressNextClick = true;
+        this.emitSceneClick(t.clientX, t.clientY);
+      }
     });
   }
+
+  /** A4：双触发去重标记（touchend 处理后短窗内吞掉随后的合成 click） */
+  private suppressNextClick = false;
 
   /** 根据当前场景名派发点击（如 scene_menu_click、scene_play_click） */
   private emitSceneClick(clientX: number, clientY: number): void {
