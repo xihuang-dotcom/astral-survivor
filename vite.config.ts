@@ -11,6 +11,8 @@ import { defineConfig } from 'vite';
  * 注意选项名大小写：modulePreload（大写 P），写错会被静默忽略。
  */
 export default defineConfig({
+  // web-playtest 分支部署适配：相对路径基座，使 dist/ 产物可部署在任意子路径或本地直接打开。
+  base: './',
   build: {
     modulePreload: false,
   },
