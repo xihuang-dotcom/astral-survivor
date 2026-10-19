@@ -48,8 +48,6 @@ export class InputManager {
   private dodgeQueued = false;
   // 单击补枪队列（A2：单击左键必须立即出一发，不受冷却限制）
   private clickQueued = false;
-  // 翻滚按钮区域（右下角，由 PlayScene 每帧同步）
-  public dodgeButton = { x: 0, y: 0, r: 44 };
 
   private boundKeyDown = (e: KeyboardEvent) => {
     this.keys.add(e.code);
@@ -222,13 +220,6 @@ export class InputManager {
   private handleTouchStart(touches: TouchLike[]): void {
     for (let i = 0; i < touches.length; i++) {
       const t = touches[i];
-      // 先检查是否点中翻滚按钮
-      const ddx = t.clientX - this.dodgeButton.x;
-      const ddy = t.clientY - this.dodgeButton.y;
-      if (Math.hypot(ddx, ddy) < this.dodgeButton.r + 12) {
-        this.dodgeQueued = true;
-        continue;
-      }
       const s = this.pickStick(t.clientX);
       if (s.active) continue;
       this.startStick(s, t.identifier, t.clientX, t.clientY);
@@ -322,7 +313,7 @@ export class InputManager {
     return false;
   }
 
-  /** 翻滚冷却比例 0~1（供按钮 UI 显示，供外部写入） */
+  /** 翻滚冷却比例 0~1（供外部写入，翻滚按钮已删除） */
   public dodgeCooldownRatio = 0;
 
   /* ========== 渲染 ========== */
@@ -350,31 +341,4 @@ export class InputManager {
     ctx.restore();
   }
 
-  /** 翻滚按钮（移动端右下角） */
-  public renderDodgeButton(ctx: CanvasRenderingContext2D): void {
-    const { x, y, r } = this.dodgeButton;
-    if (x === 0 && y === 0) return;
-    ctx.save();
-    // 冷却扇形
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
-    ctx.fill();
-    ctx.strokeStyle = this.dodgeCooldownRatio <= 0 ? '#50fa7b' : '#6272a4';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    if (this.dodgeCooldownRatio > 0) {
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.dodgeCooldownRatio);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.fill();
-    }
-    ctx.fillStyle = this.dodgeCooldownRatio <= 0 ? '#50fa7b' : '#9ca3af';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('翻滚', x, y + 5);
-    ctx.restore();
-  }
 }

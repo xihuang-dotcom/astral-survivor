@@ -288,12 +288,7 @@ export class PlayScene extends Scene {
         this.particles.emitBurst(this.player.x, this.player.y, '#8be9fd', 8, 120, 2.5, 0.3);
       }
     }
-    // 翻滚按钮定位右下角 + 冷却同步
-    this.game.input.dodgeButton = {
-      x: platform.screenWidth() - 70,
-      y: platform.screenHeight() - 90,
-      r: 40,
-    };
+    // 翻滚按钮已删除（鸡肋），翻滚冷却同步保留给逻辑用
     this.game.input.dodgeCooldownRatio = Math.max(0, this.player.dodgeCooldown / this.player.dodgeCooldownMax);
 
     this.game.camera.update(dt);
@@ -473,11 +468,6 @@ export class PlayScene extends Scene {
 
     this.renderHUD(ctx);
     this.renderBossBar(ctx);
-
-    // 移动端翻滚按钮（战斗中常驻右下角）——A3：PC 端不画，PC 用空格翻滚
-    if (!this.gameOver && !this.isVictory && platform.isMini) {
-      this.game.input.renderDodgeButton(ctx);
-    }
 
     // 暂停按钮（P1-1：战斗中常驻左上角；升级弹窗/结算页让位不画）
     if (!this.gameOver && !this.isVictory && !this.isLevelUpPaused) {
