@@ -62,6 +62,8 @@ export class PlayScene extends Scene {
   private claimed = false;
 
   private contactDamageCooldown = 0;
+  /** 星辰爆发屏幕闪白计时器（秒），> 0 时叠加白色遮罩 */
+  private screenFlashTime = 0;
   private isLevelUpPaused = false;
   /** 玩家手动暂停（P1-1）：逻辑冻结、画面保留、点击遮罩恢复 */
   private isPaused = false;
@@ -121,6 +123,7 @@ export class PlayScene extends Scene {
     this.activeBoss = null;
     this.bossWarningTimer = 0;
     this.contactDamageCooldown = 0;
+    this.screenFlashTime = 0;
 
     this.game.context.playerX = this.player.x;
     this.game.context.playerY = this.player.y;
@@ -270,6 +273,35 @@ export class PlayScene extends Scene {
     enemy.takeDamage(finalDamage, fromX, fromY, 160);
   };
 
+  /**
+   * 星辰爆发：擦弹能量满额自动触发，能量清零。
+   * 对半径 200px 内所有敌人造成 50 + 等级*10 点伤害，
+   * 玩家获得 0.5s 无敌帧，附带大范围粒子爆发、屏幕闪白与飘字。
+   */
+  private triggerStarBurst(): void {
+    this.player.grazeEnergy = 0;
+    this.player.invincibleTime = 0.5;
+
+    // 范围伤害（半径 200px）
+    const burstRadius = 200;
+    const burstDamage = 50 + this.player.level * 10;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+      if (d <= burstRadius) {
+        this.damageTexts.add(e.x, e.y, String(burstDamage), '#ffd700');
+        e.takeDamage(burstDamage, this.player.x, this.player.y, 200);
+      }
+    }
+
+    // 视觉：大范围金色粒子爆发 + 屏幕闪白 + 飘字
+    this.particles.emitBurst(this.player.x, this.player.y, '#ffd700', 40, 320, 5, 0.7);
+    this.particles.emitBurst(this.player.x, this.player.y, '#fff6a3', 24, 220, 4, 0.55);
+    this.screenFlashTime = 0.25;
+    this.damageTexts.add(this.player.x, this.player.y - 40, '🌟 星辰爆发!', '#ffd700');
+    this.game.camera.shake(0.5);
+  }
+
   /* ========== 主循环 ========== */
   public update(dt: number): void {
     if (this.gameOver || this.isVictory || this.isLevelUpPaused || this.isPaused) return;
@@ -281,15 +313,6 @@ export class PlayScene extends Scene {
 
     const moveInput = this.game.input.getMovement();
     this.player.update(dt, moveInput);
-
-    // 翻滚请求（空格 / 翻滚按钮），沿当前移动方向突进
-    if (this.game.input.consumeDodge()) {
-      if (this.player.tryDodge(moveInput.x, moveInput.y)) {
-        this.particles.emitBurst(this.player.x, this.player.y, '#8be9fd', 8, 120, 2.5, 0.3);
-      }
-    }
-    // 翻滚按钮已删除（鸡肋），翻滚冷却同步保留给逻辑用
-    this.game.input.dodgeCooldownRatio = Math.max(0, this.player.dodgeCooldown / this.player.dodgeCooldownMax);
 
     this.game.camera.update(dt);
 
@@ -341,7 +364,7 @@ export class PlayScene extends Scene {
       w.updateProjectiles(dt, this.enemies, this.onEnemyHit);
     }
 
-    // 敌方子弹更新 + 命中判定（翻滚无敌帧可躲；离场/命中弹回 bulletPool）
+    // 敌方子弹更新 + 命中/擦弹判定（无敌帧可躲；离场/命中弹回 bulletPool）
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
       const b = this.enemyBullets[i];
       b.update(dt);
@@ -351,7 +374,8 @@ export class PlayScene extends Scene {
         continue;
       }
       const d = Math.hypot(b.x - this.player.x, b.y - this.player.y);
-      if (d < b.radius + this.player.radius) {
+      const hitRadius = b.radius + this.player.radius;
+      if (d < hitRadius) {
         b.dead = true;
         this.enemyBullets.splice(i, 1);
         this.bulletPool.release(b);
@@ -363,6 +387,16 @@ export class PlayScene extends Scene {
         } else {
           // 完美闪避！
           this.damageTexts.add(this.player.x, this.player.y - 20, '闪避!', '#8be9fd');
+        }
+      } else if (d < this.player.grazeRadius && !b.grazed) {
+        // 擦弹：差一点命中（距离 < 擦弹半径且 >= 碰撞半径），每颗子弹只计一次
+        b.grazed = true;
+        this.player.grazeEnergy += 8;
+        this.particles.emitBurst(b.x, b.y, '#ffd700', 6, 100, 2.5, 0.3);
+        this.damageTexts.add(this.player.x, this.player.y - 20, '✨ 擦弹! +8', '#ffd700');
+        // 能量满自动触发星辰爆发（清零能量）
+        if (this.player.grazeEnergy >= this.player.grazeEnergyMax) {
+          this.triggerStarBurst();
         }
       }
     }
@@ -440,6 +474,9 @@ export class PlayScene extends Scene {
       }
     }
 
+    // 屏幕闪白衰减（星辰爆发）
+    if (this.screenFlashTime > 0) this.screenFlashTime -= dt;
+
     this.particles.update(dt);
     this.damageTexts.update(dt);
     this.game.camera.follow(this.player.x, this.player.y);
@@ -468,6 +505,14 @@ export class PlayScene extends Scene {
 
     this.renderHUD(ctx);
     this.renderBossBar(ctx);
+
+    // 星辰爆发屏幕闪白（覆盖整个画面，随时间衰减）
+    if (this.screenFlashTime > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, this.screenFlashTime / 0.25)})`;
+      ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
+      ctx.restore();
+    }
 
     // 暂停按钮（P1-1：战斗中常驻左上角；升级弹窗/结算页让位不画）
     if (!this.gameOver && !this.isVictory && !this.isLevelUpPaused) {
@@ -517,6 +562,24 @@ export class PlayScene extends Scene {
 
     ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#f8f8f2';
     ctx.fillText(`Lv.${this.player.level}`, expBarX, 52);
+
+    // 擦弹能量条（Lv 文字右侧：金色渐变，满额金色闪动；不满时半透明灰底）
+    const grazeBarW = 120;
+    const grazeBarH = 6;
+    const grazeBarX = expBarX + 60;
+    const grazeBarY = 44;
+    const grazeRatio = Math.max(0, Math.min(1, this.player.grazeEnergy / this.player.grazeEnergyMax));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.fillRect(grazeBarX, grazeBarY, grazeBarW, grazeBarH);
+    if (grazeRatio > 0) {
+      // 满额时金色闪动（能量到达阈值当帧即爆发清零，闪动仅在阈值停留时可见）
+      const flash = grazeRatio >= 1 ? 0.55 + Math.sin(this.gameTime * 12) * 0.45 : 1;
+      const grad = ctx.createLinearGradient(grazeBarX, grazeBarY, grazeBarX + grazeBarW, grazeBarY);
+      grad.addColorStop(0, `rgba(255, 184, 0, ${flash})`);
+      grad.addColorStop(1, `rgba(255, 235, 150, ${flash})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(grazeBarX, grazeBarY, grazeBarW * grazeRatio, grazeBarH);
+    }
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#f1fa8c'; ctx.fillText(`💰 收益: ${this.goldGained}`, platform.screenWidth() - 16, 26);

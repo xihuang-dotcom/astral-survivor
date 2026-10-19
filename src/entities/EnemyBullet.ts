@@ -1,6 +1,7 @@
 /**
  * 敌方子弹（毒液射手发射）
- * 直线飞行，命中玩家造成伤害，可被翻滚无敌帧躲开。
+ * 直线飞行，命中玩家造成伤害，可被无敌帧躲开；
+ * 贴身掠过（未命中）时可触发一次擦弹，为玩家积累星辰能量。
  */
 export class EnemyBullet {
   public x: number;
@@ -11,6 +12,8 @@ export class EnemyBullet {
   public damage: number;
   public radius = 6;
   public dead = false;
+  /** 是否已计过擦弹（每颗子弹只计一次，防持续贴身反复刷能量） */
+  public grazed = false;
 
   constructor(x: number, y: number, dirX: number, dirY: number, speed = 220, damage = 8, life = 3) {
     this.x = x;
@@ -35,6 +38,7 @@ export class EnemyBullet {
     this.damage = damage;
     this.life = life;
     this.dead = false;
+    this.grazed = false;
   }
 
   public update(dt: number): void {

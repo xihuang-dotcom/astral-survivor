@@ -22,7 +22,7 @@ function makeStick(): StickState {
 /**
  * 双摇杆输入管理器（移动端优先）
  * 左半屏触摸 = 移动摇杆，右半屏触摸 = 瞄准/开火摇杆（推住才开火）
- * PC：WASD 移动 + 鼠标指向瞄准（单击或按住左键开火）+ 空格翻滚
+ * PC：WASD 移动 + 鼠标指向瞄准（单击或按住左键开火）
  */
 
 /** 触摸的最小数据结构：小游戏桥接层直接注入，不经过 DOM 事件 */
@@ -44,20 +44,13 @@ export class InputManager {
   private mouseX = 0;
   private mouseY = 0;
 
-  // 翻滚请求队列（供 Player 消费一次）
-  private dodgeQueued = false;
   // 单击补枪队列（A2：单击左键必须立即出一发，不受冷却限制）
   private clickQueued = false;
 
   private boundKeyDown = (e: KeyboardEvent) => {
     this.keys.add(e.code);
-    if (e.code === 'Space') {
-      // A6：e.repeat 过滤——长按空格时浏览器会持续触发 keydown（repeat=true），
-      // 不过滤会让 dodgeQueued 被反复置 true，翻滚在冷却未到时被"排队"吞掉，
-      // 表现为"按住空格翻滚发不出/翻滚时灵时不灵"。只在真实首次按下时排队。
-      if (!e.repeat) this.dodgeQueued = true;
-      e.preventDefault();
-    }
+    // 翻滚已移除（改为擦弹机制）；空格仍拦截默认行为，防止按键时页面滚动
+    if (e.code === 'Space') e.preventDefault();
   };
   private boundKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
   private boundTouchStart = (e: TouchEvent) => { this.preventDefaultSafe(e); this.handleTouchStart(this.eventTouches(e)); };
@@ -97,9 +90,8 @@ export class InputManager {
     this.aimStick.touchId = null;
     this.aimStick.vecX = 0;
     this.aimStick.vecY = 0;
-    // 单击/翻滚这类一次性请求若卡在队列里，失焦后不应补触发
+    // 单击这类一次性请求若卡在队列里，失焦后不应补触发
     this.clickQueued = false;
-    this.dodgeQueued = false;
   }
 
   private readonly canvasRef: HTMLCanvasElement;
@@ -295,15 +287,6 @@ export class InputManager {
     return this.getAim(mouseRef) !== null;
   }
 
-  /** 消费一次翻滚请求（空格 / 翻滚按钮） */
-  public consumeDodge(): boolean {
-    if (this.dodgeQueued) {
-      this.dodgeQueued = false;
-      return true;
-    }
-    return false;
-  }
-
   /** 消费一次单击补枪请求（A2：单击左键必立即射出一发） */
   public consumeClickShot(): boolean {
     if (this.clickQueued) {
@@ -312,9 +295,6 @@ export class InputManager {
     }
     return false;
   }
-
-  /** 翻滚冷却比例 0~1（供外部写入，翻滚按钮已删除） */
-  public dodgeCooldownRatio = 0;
 
   /* ========== 渲染 ========== */
 
