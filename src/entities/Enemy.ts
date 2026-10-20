@@ -16,6 +16,10 @@ export class Enemy {
   public knockbackVy = 0;
   public hitFlash = 0;
   public dead = false;
+  /** 精英变体标记（金色描边、常显血条） */
+  public isElite = false;
+  /** 血条显示计时器（受击后 2s 内显示） */
+  public hpBarTimer = 0;
 
   /**
    * 对象池复用时必须调用 reset() 彻底初始化
@@ -33,6 +37,8 @@ export class Enemy {
     this.knockbackVx = 0;
     this.knockbackVy = 0;
     this.hitFlash = 0;
+    this.hpBarTimer = 0;
+    this.isElite = false;
     this.dead = false;
     // 行为状态机清零
     this.aiTimer = 0;
@@ -95,6 +101,7 @@ export class Enemy {
     }
 
     if (this.hitFlash > 0) this.hitFlash -= dt;
+    if (this.hpBarTimer > 0) this.hpBarTimer -= dt;
   }
 
   /**
@@ -188,6 +195,7 @@ export class Enemy {
   ): boolean {
     this.hp -= amount;
     this.hitFlash = 0.12;
+    this.hpBarTimer = 2; // 受击后显示血条 2s
 
     if (fromX !== undefined && fromY !== undefined) {
       const kdx = this.x - fromX;
@@ -249,6 +257,21 @@ export class Enemy {
       ctx.font = 'bold 14px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('!', 0, -radius - 8);
+    }
+
+    // 头顶血条（受击后 2s 显示，精英常显）
+    if (this.hpBarTimer > 0 || this.isElite) {
+      const barW = 28;
+      const barH = 3;
+      const barX = -barW / 2;
+      const barY = -radius - 10;
+      const ratio = Math.max(0, Math.min(1, this.hp / this.maxHp));
+      // 底框
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+      // 填充
+      ctx.fillStyle = this.isElite ? '#f1c40f' : '#ff5555';
+      ctx.fillRect(barX, barY, barW * ratio, barH);
     }
 
     ctx.restore();

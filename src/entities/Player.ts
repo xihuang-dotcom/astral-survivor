@@ -29,6 +29,8 @@ export class Player {
   public grazeRadius = 40;
   /** 星辰爆发无敌帧计时器（秒），> 0 时无敌 */
   public invincibleTime = 0;
+  /** 受伤红闪计时器（秒），> 0 时角色闪红 */
+  public hitFlashTime = 0;
 
   /** 是否处于无敌帧（星辰爆发护盾生效中） */
   public get invincible(): boolean {
@@ -78,6 +80,10 @@ export class Player {
     // 星辰爆发无敌帧：半透明残影
     if (this.invincible) {
       ctx.globalAlpha = 0.55;
+    }
+    // 受伤红闪
+    if (this.hitFlashTime > 0) {
+      ctx.globalAlpha = 0.5 + Math.sin(this.hitFlashTime * 30) * 0.3;
     }
 
     // 阴影

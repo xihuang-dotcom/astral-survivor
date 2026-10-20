@@ -64,6 +64,10 @@ export class PlayScene extends Scene {
   private contactDamageCooldown = 0;
   /** 星辰爆发屏幕闪白计时器（秒），> 0 时叠加白色遮罩 */
   private screenFlashTime = 0;
+  /** 受伤红边 vignette 计时器 */
+  private damageFlashTime = 0;
+  /** 死亡过渡计时器（粒子爆散+去色 0.6s 后才弹结算） */
+  private dyingTimer = 0;
   private isLevelUpPaused = false;
   /** 玩家手动暂停（P1-1）：逻辑冻结、画面保留、点击遮罩恢复 */
   private isPaused = false;
@@ -124,6 +128,8 @@ export class PlayScene extends Scene {
     this.bossWarningTimer = 0;
     this.contactDamageCooldown = 0;
     this.screenFlashTime = 0;
+    this.damageFlashTime = 0;
+    this.dyingTimer = 0;
 
     this.game.context.playerX = this.player.x;
     this.game.context.playerY = this.player.y;
@@ -313,7 +319,15 @@ export class PlayScene extends Scene {
   public update(dt: number): void {
     // 攻击长按检测（每帧轮询，弹窗期也需运行以便状态正确）
     this.game.input.update();
-    if (this.gameOver || this.isVictory || this.isLevelUpPaused || this.isPaused) return;
+    // 死亡过渡计时（必须在早退之前递减）
+    if (this.dyingTimer > 0) {
+      this.dyingTimer -= dt;
+      if (this.dyingTimer <= 0) {
+        this.gameOver = true;
+        this.game.input.setUiCapture(true);
+      }
+    }
+    if (this.gameOver || this.isVictory || this.isLevelUpPaused || this.isPaused || this.dyingTimer > 0) return;
 
     this.gameTime += dt;
 
@@ -387,6 +401,8 @@ export class PlayScene extends Scene {
           this.damageTexts.add(this.player.x, this.player.y, `-${b.damage}`, '#a3e635');
           this.particles.emitBurst(this.player.x, this.player.y, '#a3e635', 8, 120);
           this.game.camera.shake(0.2);
+          this.damageFlashTime = 0.25;
+          this.player.hitFlashTime = 0.15;
         } else {
           // 完美闪避！
           this.damageTexts.add(this.player.x, this.player.y - 20, '闪避!', '#8be9fd');
@@ -413,6 +429,8 @@ export class PlayScene extends Scene {
           this.damageTexts.add(this.player.x, this.player.y, `-${e.config.damage}`, '#ff5555');
           this.particles.emitBurst(this.player.x, this.player.y, '#ff5555', 10, 140);
           this.game.camera.shake(0.25);
+          this.damageFlashTime = 0.25;
+          this.player.hitFlashTime = 0.15;
           this.contactDamageCooldown = 0.45;
           break;
         }
@@ -479,15 +497,20 @@ export class PlayScene extends Scene {
 
     // 屏幕闪白衰减（星辰爆发）
     if (this.screenFlashTime > 0) this.screenFlashTime -= dt;
+    if (this.damageFlashTime > 0) this.damageFlashTime -= dt;
+    if (this.player.hitFlashTime > 0) this.player.hitFlashTime -= dt;
 
     this.particles.update(dt);
     this.damageTexts.update(dt);
     this.game.camera.follow(this.player.x, this.player.y);
 
-    if (this.player.hp <= 0) {
-      this.gameOver = true;
-      this.game.input.setUiCapture(true);
+    // 死亡两段式：先粒子爆散+去色 0.6s，再弹结算（递减在 update 开头处理）
+    if (this.player.hp <= 0 && this.dyingTimer <= 0 && !this.gameOver) {
+      this.dyingTimer = 0.6;
       this.game.camera.shake(0.5);
+      // 死亡粒子爆散
+      this.particles.emitBurst(this.player.x, this.player.y, '#ff5555', 30, 200, 3, 0.6);
+      this.particles.emitBurst(this.player.x, this.player.y, '#ffffff', 15, 150, 2.5, 0.5);
     }
   }
 
@@ -514,6 +537,30 @@ export class PlayScene extends Scene {
     if (this.screenFlashTime > 0) {
       ctx.save();
       ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, this.screenFlashTime / 0.25)})`;
+      ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
+      ctx.restore();
+    }
+    // 受伤红边 vignette（0.25s 衰减）
+    if (this.damageFlashTime > 0) {
+      const dv = Math.min(1, this.damageFlashTime / 0.25);
+      const grad = ctx.createRadialGradient(
+        platform.screenWidth() / 2, platform.screenHeight() / 2,
+        Math.min(platform.screenWidth(), platform.screenHeight()) * 0.35,
+        platform.screenWidth() / 2, platform.screenHeight() / 2,
+        Math.max(platform.screenWidth(), platform.screenHeight()) * 0.65
+      );
+      grad.addColorStop(0, 'rgba(255, 0, 0, 0)');
+      grad.addColorStop(1, `rgba(255, 0, 0, ${dv * 0.45})`);
+      ctx.save();
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
+      ctx.restore();
+    }
+    // 死亡去色过渡（dyingTimer 期间变暗）
+    if (this.dyingTimer > 0) {
+      const dark = 1 - (this.dyingTimer / 0.6); // 0→1 渐暗
+      ctx.save();
+      ctx.fillStyle = `rgba(0, 0, 0, ${dark * 0.5})`;
       ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
       ctx.restore();
     }
@@ -556,6 +603,36 @@ export class PlayScene extends Scene {
     ctx.fillText(`${minutes}:${seconds}`, platform.screenWidth() / 2, 34);
     ctx.font = '12px sans-serif'; ctx.fillStyle = '#8be9fd';
     ctx.fillText(this.currentStageConfig.name, platform.screenWidth() / 2, 52);
+
+    // ===== 玩家大血条（左上角，180×16）=====
+    const hpBarW = 180;
+    const hpBarH = 16;
+    const hpBarX = 16;
+    const hpBarY = 60;
+    const hpRatio = Math.max(0, Math.min(1, this.player.hp / this.player.maxHp));
+    // 底框
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(hpBarX - 1, hpBarY - 1, hpBarW + 2, hpBarH + 2);
+    // 血条填充（低血量红光脉冲）
+    const isLowHp = hpRatio < 0.3;
+    const pulse = isLowHp ? 0.6 + Math.sin(this.gameTime * 8) * 0.4 : 1;
+    const hpGrad = ctx.createLinearGradient(hpBarX, hpBarY, hpBarX, hpBarY + hpBarH);
+    if (isLowHp) {
+      hpGrad.addColorStop(0, `rgba(255, 60, 60, ${pulse})`);
+      hpGrad.addColorStop(1, `rgba(200, 30, 30, ${pulse})`);
+    } else {
+      hpGrad.addColorStop(0, '#50fa7b');
+      hpGrad.addColorStop(1, '#2ecc71');
+    }
+    ctx.fillStyle = hpGrad;
+    ctx.fillRect(hpBarX, hpBarY, hpBarW * hpRatio, hpBarH);
+    // 边框
+    ctx.strokeStyle = isLowHp ? `rgba(255, 60, 60, ${pulse})` : 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(hpBarX - 1, hpBarY - 1, hpBarW + 2, hpBarH + 2);
+    // HP 文字
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`${Math.ceil(this.player.hp)} / ${this.player.maxHp}`, hpBarX + hpBarW / 2, hpBarY + 12);
 
     const expBarWidth = Math.min(480, platform.screenWidth() * 0.75);
     const expBarHeight = 8;
