@@ -22,6 +22,8 @@ interface UpgradeOption {
   title: string;
   desc: string;
   apply: () => void;
+  /** 数值变化展示（如 "伤害: 3 → 4 (+33%)"） */
+  statLines?: string[];
 }
 
 export class PlayScene extends Scene {
@@ -196,7 +198,7 @@ export class PlayScene extends Scene {
 
   private handleUpgradeClick(cx: number, cy: number): void {
     const cardWidth = Math.min(340, platform.screenWidth() * 0.88);
-    const cardHeight = 72;
+    const cardHeight = this.upgradeOptions.some((o) => o.statLines?.length) ? 100 : 72;
     const startY = (platform.screenHeight() - this.upgradeOptions.length * (cardHeight + 16)) / 2;
 
     for (let i = 0; i < this.upgradeOptions.length; i++) {
@@ -224,9 +226,16 @@ export class PlayScene extends Scene {
     const pool: UpgradeOption[] = [];
 
     for (const w of this.weapons) {
+      const curDmg = w.config.damage + (w.level - 1);
+      const nextDmg = w.config.damage + w.level;
+      const pct = Math.round(((nextDmg - curDmg) / curDmg) * 100);
       pool.push({
         title: `强化: ${w.config.name} (Lv.${w.level + 1})`,
         desc: `威力提升，冷却缩短，提升射速与范围`,
+        statLines: [
+          `伤害: ${curDmg} → ${nextDmg} (+${pct}%)`,
+          `冷却: ${w.config.cooldown}s → ${(w.config.cooldown * Math.max(0.35, 1 - w.level * 0.08)).toFixed(2)}s`,
+        ],
         apply: () => {
           w.level += 1;
           this.damageTexts.add(this.player.x, this.player.y - 25, `${w.config.name} 进阶!`, w.config.color);
@@ -260,6 +269,7 @@ export class PlayScene extends Scene {
     pool.push({
       title: '🍃 疾风步法: 游走身法',
       desc: '玩家移动速度提升 15%',
+      statLines: [`移速: ${Math.round(this.player.speed)} → ${Math.round(this.player.speed * 1.15)} (+15%)`],
       apply: () => {
         this.player.speed *= 1.15;
         this.damageTexts.add(this.player.x, this.player.y - 25, '移速暴增!', '#50fa7b');
@@ -268,6 +278,7 @@ export class PlayScene extends Scene {
     pool.push({
       title: '💖 祝福甘霖: 生命恩典',
       desc: '生命上限增加 30 点，并瞬间充满生命值',
+      statLines: [`生命上限: ${this.player.maxHp} → ${this.player.maxHp + 30} (+30)`, `HP: 回满`],
       apply: () => {
         this.player.maxHp += 30;
         this.player.hp = this.player.maxHp;
@@ -781,18 +792,26 @@ export class PlayScene extends Scene {
     ctx.fillStyle = 'rgba(15, 16, 22, 0.78)';
     ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
     ctx.fillStyle = '#f1fa8c'; ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('✨ 领 悟 星 辰！ ✨', platform.screenWidth() / 2, platform.screenHeight() / 2 - 145);
+    ctx.fillText('✨ 领 悟 星 辰！ ✨', platform.screenWidth() / 2, platform.screenHeight() / 2 - 165);
 
-    const cw = Math.min(340, platform.screenWidth() * 0.88), ch = 72;
+    const cw = Math.min(340, platform.screenWidth() * 0.88);
+    const ch = this.upgradeOptions.some((o) => o.statLines?.length) ? 100 : 72;
     const startY = (platform.screenHeight() - this.upgradeOptions.length * (ch + 16)) / 2;
     this.upgradeOptions.forEach((opt, i) => {
       const cx = (platform.screenWidth() - cw) / 2, cy = startY + i * (ch + 16);
       ctx.fillStyle = '#21222c'; ctx.fillRect(cx, cy, cw, ch);
       ctx.strokeStyle = '#bd93f9'; ctx.lineWidth = 2; ctx.strokeRect(cx, cy, cw, ch);
       ctx.fillStyle = '#50fa7b'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'left';
-      ctx.fillText(opt.title, cx + 16, cy + 28);
+      ctx.fillText(opt.title, cx + 16, cy + 24);
       ctx.fillStyle = '#f8f8f2'; ctx.font = '12px sans-serif';
-      ctx.fillText(opt.desc, cx + 16, cy + 52);
+      ctx.fillText(opt.desc, cx + 16, cy + 44);
+      // 数值变化行
+      if (opt.statLines && opt.statLines.length > 0) {
+        ctx.fillStyle = '#8be9fd'; ctx.font = 'bold 11px monospace';
+        opt.statLines.forEach((line, j) => {
+          ctx.fillText(line, cx + 16, cy + 64 + j * 16);
+        });
+      }
     });
     ctx.restore();
   }
