@@ -5,25 +5,42 @@ export interface InputVector {
   y: number;
 }
 
-interface StickState {
+/** 统一攻击接口：PC 鼠标 + 移动端点按/长按，全屏可点 */
+export interface AttackState {
+  firing: boolean; // 是否正在开火（单发瞬间 true，连发持续 true）
+  aimX: number;    // 瞄准方向（归一化），从玩家指向触点/鼠标
+  aimY: number;
+}
+
+/**
+ * 浮动生成式移动摇杆（仅左半屏拖拽时激活）
+ * originX/Y = 手指落点（摇杆中心），vecX/Y = 归一化移动向量
+ */
+interface MoveStick {
   active: boolean;
+  pending: boolean;    // 已落指但未超拖拽死区（潜在移动）
   touchId: number | null;
-  baseX: number;
-  baseY: number;
-  stickX: number;
-  stickY: number;
+  originX: number;
+  originY: number;
+  dragStartX: number;
+  dragStartY: number;
   vecX: number;
   vecY: number;
 }
 
-function makeStick(): StickState {
-  return { active: false, touchId: null, baseX: 0, baseY: 0, stickX: 0, stickY: 0, vecX: 0, vecY: 0 };
-}
 /**
- * 双摇杆输入管理器（移动端优先）
- * 左半屏触摸 = 移动摇杆，右半屏触摸 = 瞄准/开火摇杆（推住才开火）
- * PC：WASD 移动 + 鼠标指向瞄准（单击或按住左键开火）
+ * 攻击状态机（全屏任意位置，tap=单发 / hold=连发）
+ * touchId: 追踪的触控 ID（-1 = 鼠标）
  */
+interface AttackTouch {
+  active: boolean;
+  touchId: number;
+  startX: number;
+  startY: number;
+  startTime: number;
+  isFiring: boolean;   // 连发中
+  firedOnce: boolean;  // 单发已触发（防重复）
+}
 
 /** 触摸的最小数据结构：小游戏桥接层直接注入，不经过 DOM 事件 */
 export interface TouchLike {
@@ -32,24 +49,44 @@ export interface TouchLike {
   clientY: number;
 }
 
+/**
+ * 输入管理器 v2 —— 浮动摇杆 + 全屏攻击
+ *
+ * 移动：左半屏拖拽 >8px → 浮动摇杆（指尖生成，拖拽方向 = 移动方向）
+ * 攻击：全屏任意位置 —— 快速点按（<300ms）= 单发，长按（>300ms）= 连发
+ * 隔离：同一手指拖拽=移动（不射击），点按/长按=射击（不移动）
+ * PC：WASD 移动 + 鼠标单击/长按射击（与移动端行为一致）
+ */
 export class InputManager {
   private keys: Set<string> = new Set();
   private readonly maxRadius = 60;
 
-  private moveStick: StickState = makeStick();
-  private aimStick: StickState = makeStick();
+  // 浮动移动摇杆
+  private moveStick: MoveStick = {
+    active: false, pending: false, touchId: null,
+    originX: 0, originY: 0, dragStartX: 0, dragStartY: 0, vecX: 0, vecY: 0,
+  };
 
-  // PC 鼠标瞄准
-  private mouseDown = false;
-  private mouseX = 0;
-  private mouseY = 0;
+  // 攻击状态（全屏，单一攻击触控）
+  private attack: AttackTouch = {
+    active: false, touchId: -1,
+    startX: 0, startY: 0, startTime: 0,
+    isFiring: false, firedOnce: false,
+  };
 
-  // 单击补枪队列（A2：单击左键必须立即出一发，不受冷却限制）
-  private clickQueued = false;
+  // UI 捕获（升级/暂停/结算弹窗期间屏蔽攻击）
+  private uiCapture = false;
+
+  // 拖拽死区（超过此距离才激活移动摇杆）
+  private readonly dragDeadzone = 8;
+  // tap 阈值（毫秒）——移动端 300ms，PC 鼠标 150ms
+  private readonly tapThreshold = 300;
+  private readonly mouseTapThreshold = 150;
+
+  /* ========== 事件绑定 ========== */
 
   private boundKeyDown = (e: KeyboardEvent) => {
     this.keys.add(e.code);
-    // 翻滚已移除（改为擦弹机制）；空格仍拦截默认行为，防止按键时页面滚动
     if (e.code === 'Space') e.preventDefault();
   };
   private boundKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
@@ -57,50 +94,58 @@ export class InputManager {
   private boundTouchMove = (e: TouchEvent) => { this.preventDefaultSafe(e); this.handleTouchMove(this.eventTouches(e)); };
   private boundTouchEnd = (e: TouchEvent) => this.handleTouchEnd(this.eventTouches(e));
   private boundTouchCancel = (e: TouchEvent) => this.handleTouchEnd(this.eventTouches(e));
+
   private boundMouseDown = (e: MouseEvent) => {
-    if (e.button === 0) {
-      this.mouseDown = true;
-      this.mouseX = e.clientX;
-      this.mouseY = e.clientY;
-      this.clickQueued = true; // A2：单击必触发一次补枪
-    }
+    if (e.button !== 0) return;
+    if (this.uiCapture) return;
+    this.attack.active = true;
+    this.attack.touchId = -1;
+    this.attack.startX = e.clientX;
+    this.attack.startY = e.clientY;
+    this.attack.startTime = performance.now();
+    this.attack.isFiring = false;
+    this.attack.firedOnce = false;
   };
   private boundMouseUp = (e: MouseEvent) => {
-    if (e.button === 0) this.mouseDown = false;
+    if (e.button !== 0) return;
+    if (this.attack.touchId !== -1) return;
+    const dur = performance.now() - this.attack.startTime;
+    // 快速点击 = 单发（未连发且未触发过）
+    if (!this.attack.firedOnce && dur < this.mouseTapThreshold && !this.attack.isFiring) {
+      this.attack.firedOnce = true; // 标记为已触发（getAttack 返回 firing=true 一次）
+    }
+    // 松开结束连发
+    this.attack.active = false;
+    this.attack.isFiring = false;
+    // firedOnce 保持 true 让下一帧 getAttack 返回一次单发信号，然后重置
   };
   private boundMouseMove = (e: MouseEvent) => {
-    this.mouseX = e.clientX;
-    this.mouseY = e.clientY;
+    this.attack.startX = e.clientX;
+    this.attack.startY = e.clientY;
   };
-  // A5：失焦清输入——切窗口/切后台后 mouseDown/keys 卡住会导致回来看到角色乱走乱开火
+
   private boundBlur = () => this.clearInputState();
   private boundVisibility = () => {
     if (typeof document !== 'undefined' && document.hidden) this.clearInputState();
   };
 
-  /** 清空持续型输入状态（失焦/切后台兜底，防止输入卡住） */
+  /** 清空持续型输入状态（失焦/切后台兜底） */
   private clearInputState(): void {
-    this.mouseDown = false;
     this.keys.clear();
     this.moveStick.active = false;
+    this.moveStick.pending = false;
     this.moveStick.touchId = null;
     this.moveStick.vecX = 0;
     this.moveStick.vecY = 0;
-    this.aimStick.active = false;
-    this.aimStick.touchId = null;
-    this.aimStick.vecX = 0;
-    this.aimStick.vecY = 0;
-    // 单击这类一次性请求若卡在队列里，失焦后不应补触发
-    this.clickQueued = false;
+    this.attack.active = false;
+    this.attack.isFiring = false;
+    this.attack.firedOnce = false;
   }
 
   private readonly canvasRef: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement) {
-    // 构造时即持有画布引用：destroy 直接用它解绑，不走 document.querySelector 重找
-    // （重找在小程序无 document 会抛错，在 canvas 被替换时还会漏解绑旧监听）
     this.canvasRef = canvas;
-    // 键盘/鼠标是 PC 专属通道，小程序无物理键且触摸走 canvas 组件，不注册
     if (!platform.isMini) {
       this.setupKeyboard();
       this.setupMouse(canvas);
@@ -110,9 +155,6 @@ export class InputManager {
   }
 
   public destroy(): void {
-    // window 是网页专属全局——小程序没有 window，window 监听直接跳过；
-    // canvas 上的触摸监听（双端都注册过）必须两边都清，故不能像旧版那样
-    // 在小程序分支整个 return（那会导致进出战斗 touch 监听泄漏）
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.boundKeyDown);
       window.removeEventListener('keyup', this.boundKeyUp);
@@ -143,21 +185,25 @@ export class InputManager {
     canvas.addEventListener('touchcancel', this.boundTouchCancel, { passive: false });
   }
 
-  /* ========== 小游戏触摸注入通道（不经过 DOM 事件） ========== */
+  private setupMouse(canvas: HTMLCanvasElement): void {
+    canvas.addEventListener('mousedown', this.boundMouseDown);
+    window.addEventListener('mouseup', this.boundMouseUp);
+    window.addEventListener('mousemove', this.boundMouseMove);
+  }
 
-  /**
-   * 供 miniprogram/game.js 桥接层直接调用：小游戏运行时的
-   * canvas.dispatchEvent 严格校验参数必须是 Event 实例，手搓普通对象会被拒
-   * （2026-10-18 真机实测：parameter 1 is not of type 'Event'，触摸全废）。
-   * 桥接层因此绕过 DOM 事件，直接注入本方法——handler 复用，逻辑零改动。
-   */
+  private setupBlurClear(): void {
+    window.addEventListener('blur', this.boundBlur);
+    document.addEventListener('visibilitychange', this.boundVisibility);
+  }
+
+  /* ========== 小游戏触摸注入通道 ========== */
+
   public injectTouch(type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel', touch: TouchLike): void {
     if (type === 'touchstart') this.handleTouchStart([touch]);
     else if (type === 'touchmove') this.handleTouchMove([touch]);
-    else this.handleTouchEnd([touch]); // touchcancel 等同 touchend
+    else this.handleTouchEnd([touch]);
   }
 
-  /** DOM 事件 → TouchLike[]（网页端 touch 设备路径） */
   private eventTouches(e: TouchEvent): TouchLike[] {
     const out: TouchLike[] = [];
     const list = e.changedTouches;
@@ -171,61 +217,69 @@ export class InputManager {
     if (typeof e.preventDefault === 'function') e.preventDefault();
   }
 
-  private setupMouse(canvas: HTMLCanvasElement): void {
-    canvas.addEventListener('mousedown', this.boundMouseDown);
-    window.addEventListener('mouseup', this.boundMouseUp);
-    window.addEventListener('mousemove', this.boundMouseMove);
-  }
-
-  /** A5：失焦/切后台清输入（仅网页端注册，小程序无 window/document） */
-  private setupBlurClear(): void {
-    window.addEventListener('blur', this.boundBlur);
-    document.addEventListener('visibilitychange', this.boundVisibility);
-  }
-
-  /* ========== 触摸：左右半屏分流 ========== */
-
-  private pickStick(clientX: number): StickState {
-    return clientX < platform.screenWidth() / 2 ? this.moveStick : this.aimStick;
-  }
-
-  private startStick(s: StickState, id: number, x: number, y: number): void {
-    s.active = true;
-    s.touchId = id;
-    s.baseX = x; s.baseY = y;
-    s.stickX = x; s.stickY = y;
-    s.vecX = 0; s.vecY = 0;
-  }
-
-  private moveStickTo(s: StickState, x: number, y: number): void {
-    const dx = x - s.baseX;
-    const dy = y - s.baseY;
-    const dist = Math.hypot(dx, dy);
-    const eff = Math.min(dist, this.maxRadius);
-    const angle = Math.atan2(dy, dx);
-    s.stickX = s.baseX + Math.cos(angle) * eff;
-    s.stickY = s.baseY + Math.sin(angle) * eff;
-    s.vecX = (Math.cos(angle) * eff) / this.maxRadius;
-    s.vecY = (Math.sin(angle) * eff) / this.maxRadius;
-  }
+  /* ========== 触摸手势处理 ========== */
 
   private handleTouchStart(touches: TouchLike[]): void {
     for (let i = 0; i < touches.length; i++) {
       const t = touches[i];
-      const s = this.pickStick(t.clientX);
-      if (s.active) continue;
-      this.startStick(s, t.identifier, t.clientX, t.clientY);
+      if (this.uiCapture) continue;
+
+      // 左半屏且没有活跃摇杆 → 登记为潜在移动（拖拽才激活）
+      if (t.clientX < platform.screenWidth() / 2 && !this.moveStick.active && !this.moveStick.pending) {
+        this.moveStick.pending = true;
+        this.moveStick.touchId = t.identifier;
+        this.moveStick.dragStartX = t.clientX;
+        this.moveStick.dragStartY = t.clientY;
+      }
+
+      // 全屏：登记为潜在攻击（无拖拽 = tap/hold）
+      if (!this.attack.active) {
+        this.attack.active = true;
+        this.attack.touchId = t.identifier;
+        this.attack.startX = t.clientX;
+        this.attack.startY = t.clientY;
+        this.attack.startTime = performance.now();
+        this.attack.isFiring = false;
+        this.attack.firedOnce = false;
+      }
     }
   }
 
   private handleTouchMove(touches: TouchLike[]): void {
     for (let i = 0; i < touches.length; i++) {
       const t = touches[i];
-      for (const s of [this.moveStick, this.aimStick]) {
-        if (s.active && s.touchId === t.identifier) {
-          this.moveStickTo(s, t.clientX, t.clientY);
-          break;
+
+      // 移动摇杆：pending → 超过拖拽死区激活
+      if (this.moveStick.pending && this.moveStick.touchId === t.identifier) {
+        const dx = t.clientX - this.moveStick.dragStartX;
+        const dy = t.clientY - this.moveStick.dragStartY;
+        if (Math.hypot(dx, dy) > this.dragDeadzone) {
+          this.moveStick.active = true;
+          this.moveStick.pending = false;
+          this.moveStick.originX = this.moveStick.dragStartX;
+          this.moveStick.originY = this.moveStick.dragStartY;
+          // 拖拽激活 → 取消该手指的攻击状态（同一手指不能既移又射）
+          if (this.attack.touchId === t.identifier) {
+            this.attack.active = false;
+            this.attack.isFiring = false;
+          }
         }
+      }
+
+      // 活跃摇杆更新向量
+      if (this.moveStick.active && this.moveStick.touchId === t.identifier) {
+        const dx = t.clientX - this.moveStick.originX;
+        const dy = t.clientY - this.moveStick.originY;
+        const dist = Math.hypot(dx, dy);
+        const eff = Math.min(dist, this.maxRadius);
+        const angle = Math.atan2(dy, dx);
+        this.moveStick.vecX = (Math.cos(angle) * eff) / this.maxRadius;
+        this.moveStick.vecY = (Math.sin(angle) * eff) / this.maxRadius;
+      }
+
+      // 攻击拖拽：不改方向（锁定落点方向），但更新触点供连发方向用
+      if (this.attack.active && this.attack.touchId === t.identifier && !this.moveStick.active) {
+        // 方向锁定在 touchstart 时的落点，拖拽不改变
       }
     }
   }
@@ -233,20 +287,47 @@ export class InputManager {
   private handleTouchEnd(touches: TouchLike[]): void {
     for (let i = 0; i < touches.length; i++) {
       const id = touches[i].identifier;
-      for (const s of [this.moveStick, this.aimStick]) {
-        if (s.active && s.touchId === id) {
-          s.active = false;
-          s.touchId = null;
-          s.vecX = 0; s.vecY = 0;
-          break;
-        }
+
+      // 移动摇杆
+      if (this.moveStick.touchId === id) {
+        this.moveStick.active = false;
+        this.moveStick.pending = false;
+        this.moveStick.touchId = null;
+        this.moveStick.vecX = 0;
+        this.moveStick.vecY = 0;
       }
+
+      // 攻击：判断 tap（单发）vs hold（已连发）
+      if (this.attack.touchId === id && this.attack.active) {
+        const dur = performance.now() - this.attack.startTime;
+        if (!this.attack.firedOnce && dur < this.tapThreshold && !this.attack.isFiring) {
+          // tap = 单发（标记 firedOnce，getAttack 返回一次 firing=true）
+          this.attack.firedOnce = true;
+        }
+        // 松开结束连发
+        this.attack.active = false;
+        this.attack.isFiring = false;
+      }
+    }
+  }
+
+  /* ========== 长按检测（update 轮询）========== */
+
+  /** 每帧调用一次，检测长按进入连发模式 */
+  public update(): void {
+    if (!this.attack.active || this.attack.isFiring) return;
+    // 如果该手指是移动摇杆，跳过
+    if (this.attack.touchId === this.moveStick.touchId && (this.moveStick.active || this.moveStick.pending)) return;
+    const dur = performance.now() - this.attack.startTime;
+    const threshold = this.attack.touchId === -1 ? this.mouseTapThreshold : this.tapThreshold;
+    if (dur > threshold) {
+      this.attack.isFiring = true;
     }
   }
 
   /* ========== 公共接口 ========== */
 
-  /** 移动向量（左摇杆 / WASD） */
+  /** 移动向量（浮动摇杆 / WASD） */
   public getMovement(): InputVector {
     if (this.moveStick.active) return { x: this.moveStick.vecX, y: this.moveStick.vecY };
 
@@ -261,64 +342,97 @@ export class InputManager {
   }
 
   /**
-   * 瞄准向量（右摇杆 / 鼠标方向）。
-   * 返回 null 表示当前没有开火输入（武器不应开火）。
-   * mouseRef: 玩家屏幕坐标，供 PC 鼠标计算方向用。
+   * 获取攻击状态（统一 PC + 移动端）。
+   * 返回 null 表示无攻击输入。
+   * firing=true 表示应立即开火（单发瞬间 / 连发中）。
+   * aimX/aimY = 从玩家指向触点/鼠标的归一化方向。
    */
-  public getAim(mouseRef?: { x: number; y: number }): InputVector | null {
-    if (this.aimStick.active) {
-      const len = Math.hypot(this.aimStick.vecX, this.aimStick.vecY);
-      // 推杆幅度太小视为误触，不开火
-      if (len < 0.25) return null;
-      return { x: this.aimStick.vecX / len, y: this.aimStick.vecY / len };
-    }
-    if (this.mouseDown && mouseRef) {
-      const dx = this.mouseX - mouseRef.x;
-      const dy = this.mouseY - mouseRef.y;
+  public getAttack(playerScreen: { x: number; y: number }): AttackState | null {
+    if (this.uiCapture) return null;
+
+    // PC 鼠标
+    if (this.attack.active && this.attack.touchId === -1) {
+      const dx = this.attack.startX - playerScreen.x;
+      const dy = this.attack.startY - playerScreen.y;
       const len = Math.hypot(dx, dy);
-      if (len < 4) return null;
-      return { x: dx / len, y: dy / len };
+      if (len < 4) return null; // 鼠标太近视为无效
+      const aimX = dx / len;
+      const aimY = dy / len;
+      // 连发中持续返回 firing=true
+      if (this.attack.isFiring) return { firing: true, aimX, aimY };
+      // 单发（firedOnce 由 touchend/mouseup 置位，返回一次后重置）
+      if (this.attack.firedOnce) {
+        this.attack.firedOnce = false;
+        return { firing: true, aimX, aimY };
+      }
+      return { firing: false, aimX, aimY };
     }
+
+    // 移动端触控攻击
+    if (this.attack.active && this.attack.touchId !== -1) {
+      // 如果该手指是移动摇杆，不算攻击
+      if (this.attack.touchId === this.moveStick.touchId && (this.moveStick.active || this.moveStick.pending)) return null;
+      const dx = this.attack.startX - playerScreen.x;
+      const dy = this.attack.startY - playerScreen.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 4) return { firing: false, aimX: 1, aimY: 0 }; // 触点太近，默认朝右
+      const aimX = dx / len;
+      const aimY = dy / len;
+      if (this.attack.isFiring) return { firing: true, aimX, aimY };
+      return { firing: false, aimX, aimY };
+    }
+
+    // firedOnce 残留（mouseup/touchend 后 attack.active=false 但 firedOnce=true）
+    if (this.attack.firedOnce) {
+      this.attack.firedOnce = false;
+      const dx = this.attack.startX - playerScreen.x;
+      const dy = this.attack.startY - playerScreen.y;
+      const len = Math.hypot(dx, dy);
+      const aimX = len > 4 ? dx / len : 1;
+      const aimY = len > 4 ? dy / len : 0;
+      return { firing: true, aimX, aimY };
+    }
+
     return null;
   }
 
-  /** 是否正在开火（右摇杆推出 / 鼠标左键按下） */
-  public isFiring(mouseRef?: { x: number; y: number }): boolean {
-    return this.getAim(mouseRef) !== null;
+  /** UI 捕获（弹窗期间屏蔽攻击） */
+  public setUiCapture(on: boolean): void {
+    this.uiCapture = on;
+    if (on) this.clearAttack();
   }
 
-  /** 消费一次单击补枪请求（A2：单击左键必立即射出一发） */
-  public consumeClickShot(): boolean {
-    if (this.clickQueued) {
-      this.clickQueued = false;
-      return true;
-    }
-    return false;
+  /** 清除攻击状态 */
+  public clearAttack(): void {
+    this.attack.active = false;
+    this.attack.isFiring = false;
+    this.attack.firedOnce = false;
   }
 
   /* ========== 渲染 ========== */
 
+  /** 只画移动摇杆（攻击不再画摇杆） */
   public renderJoystick(ctx: CanvasRenderingContext2D): void {
-    this.renderStick(ctx, this.moveStick, 'rgba(80, 250, 123, 0.5)');
-    this.renderStick(ctx, this.aimStick, 'rgba(255, 121, 198, 0.5)');
-  }
+    if (!this.moveStick.active && !this.moveStick.pending) return;
+    const ox = this.moveStick.active ? this.moveStick.originX : this.moveStick.dragStartX;
+    const oy = this.moveStick.active ? this.moveStick.originY : this.moveStick.dragStartY;
+    const sx = this.moveStick.active ? ox + this.moveStick.vecX * this.maxRadius : ox;
+    const sy = this.moveStick.active ? oy + this.moveStick.vecY * this.maxRadius : oy;
 
-  private renderStick(ctx: CanvasRenderingContext2D, s: StickState, accent: string): void {
-    if (!s.active) return;
     ctx.save();
+    // 摇杆底盘
     ctx.beginPath();
-    ctx.arc(s.baseX, s.baseY, this.maxRadius, 0, Math.PI * 2);
+    ctx.arc(ox, oy, this.maxRadius, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.lineWidth = 2;
     ctx.stroke();
-
+    // 摇杆头
     ctx.beginPath();
-    ctx.arc(s.stickX, s.stickY, 24, 0, Math.PI * 2);
-    ctx.fillStyle = accent;
+    ctx.arc(sx, sy, 24, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(80, 250, 123, 0.5)';
     ctx.fill();
     ctx.restore();
   }
-
 }

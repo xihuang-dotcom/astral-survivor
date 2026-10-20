@@ -128,6 +128,8 @@ export class PlayScene extends Scene {
     this.game.context.playerX = this.player.x;
     this.game.context.playerY = this.player.y;
     this.game.context.paused = false;
+    this.game.input.setUiCapture(false);
+    this.game.input.clearAttack();
   }
 
   private setupInput(): void {
@@ -143,11 +145,13 @@ export class PlayScene extends Scene {
       // 暂停态：点击遮罩任意处恢复（P1-1）
       if (this.isPaused) {
         this.isPaused = false;
+        this.game.input.setUiCapture(false);
         return;
       }
       // 非暂停态：左上角暂停按钮命中则进入暂停
       if (this.isPauseButtonHit(cx, cy)) {
         this.isPaused = true;
+        this.game.input.setUiCapture(true);
       }
     });
   }
@@ -194,6 +198,8 @@ export class PlayScene extends Scene {
         this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
         if (this.pendingLevelUps > 0) {
           this.triggerLevelUp();
+        } else {
+          this.game.input.setUiCapture(false);
         }
         return;
       }
@@ -202,6 +208,7 @@ export class PlayScene extends Scene {
 
   private triggerLevelUp(): void {
     this.isLevelUpPaused = true;
+    this.game.input.setUiCapture(true);
     const pool: UpgradeOption[] = [];
 
     for (const w of this.weapons) {
@@ -304,6 +311,8 @@ export class PlayScene extends Scene {
 
   /* ========== 主循环 ========== */
   public update(dt: number): void {
+    // 攻击长按检测（每帧轮询，弹窗期也需运行以便状态正确）
+    this.game.input.update();
     if (this.gameOver || this.isVictory || this.isLevelUpPaused || this.isPaused) return;
 
     this.gameTime += dt;
@@ -345,22 +354,16 @@ export class PlayScene extends Scene {
       }
     }
 
-    // 瞄准输入：右摇杆方向 / PC 鼠标方向（相对玩家屏幕坐标）
+    // 攻击输入（v2）：全屏 tap=单发 / hold=连发，统一 PC+移动端
     const playerScreen = {
       x: this.player.x - this.game.camera.x,
       y: this.player.y - this.game.camera.y,
     };
-    const aimDir = this.game.input.getAim(playerScreen);
-
-    // A2：单击补枪——单击左键必立即出一发，不受冷却限制（连发行为不变）
-    const clickShot = this.game.input.consumeClickShot();
-    // A2 硬伤修复：点击位置离玩家太近时 getAim 返回 null，用移动方向或默认朝右兜底，
-    // 确保"单击必定出一发"不因 aimDir=null 落空
-    const fallbackAim = (moveInput.x !== 0 || moveInput.y !== 0) ? moveInput : { x: 1, y: 0 };
-    const fireAim = (clickShot && !aimDir) ? fallbackAim : aimDir;
+    const attack = this.game.input.getAttack(playerScreen);
+    const fireAim = attack ? { x: attack.aimX, y: attack.aimY } : null;
 
     for (const w of this.weapons) {
-      w.update(dt, this.player, this.enemies, fireAim, clickShot && w.manual);
+      w.update(dt, this.player, this.enemies, fireAim, attack?.firing === true && w.manual);
       w.updateProjectiles(dt, this.enemies, this.onEnemyHit);
     }
 
@@ -483,6 +486,7 @@ export class PlayScene extends Scene {
 
     if (this.player.hp <= 0) {
       this.gameOver = true;
+      this.game.input.setUiCapture(true);
       this.game.camera.shake(0.5);
     }
   }
@@ -697,6 +701,8 @@ export class PlayScene extends Scene {
   }
 
   public destroy(): void {
+    this.game.input.setUiCapture(false);
+    this.game.input.clearAttack();
     // B2：解绑切后台存档钩子，防监听泄漏
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilitySave);
