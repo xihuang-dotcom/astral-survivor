@@ -86,7 +86,7 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     speed: 60,
     damage: 6,
     expDrop: 3,
-    spawnAfter: 70,
+    spawnAfter: 35,
     weight: 30,
     behavior: 'archer',
   },

@@ -25,8 +25,8 @@ export class Player {
   public grazeEnergy = 0;
   /** 擦弹能量满额阈值 */
   public grazeEnergyMax = 100;
-  /** 擦弹判定半径：子弹与玩家距离小于该值且未命中时计一次擦弹 */
-  public grazeRadius = 40;
+  /** 擦弹判定半径：子弹与玩家距离小于该值且未命中时计一次擦弹（加宽至 52px，判定带 30px） */
+  public grazeRadius = 52;
   /** 星辰爆发无敌帧计时器（秒），> 0 时无敌 */
   public invincibleTime = 0;
   /** 受伤红闪计时器（秒），> 0 时角色闪红 */

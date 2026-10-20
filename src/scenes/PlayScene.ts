@@ -66,6 +66,12 @@ export class PlayScene extends Scene {
   private screenFlashTime = 0;
   /** 受伤红边 vignette 计时器 */
   private damageFlashTime = 0;
+  /** 擦弹金闪计时器（屏幕边缘） */
+  private grazeFlashTime = 0;
+  /** 星辰爆发时停计时器 */
+  private timeStopTimer = 0;
+  /** 时间缩放（0=冻结，1=正常） */
+  private timeScale = 1;
   /** 死亡过渡计时器（粒子爆散+去色 0.6s 后才弹结算） */
   private dyingTimer = 0;
   private isLevelUpPaused = false;
@@ -294,6 +300,9 @@ export class PlayScene extends Scene {
   private triggerStarBurst(): void {
     this.player.grazeEnergy = 0;
     this.player.invincibleTime = 0.5;
+    // 满额时停 0.1s（戏剧感：先冻结再爆发）
+    this.timeScale = 0.0;
+    this.timeStopTimer = 0.1;
 
     // 范围伤害（半径 200px）
     const burstRadius = 200;
@@ -327,8 +336,17 @@ export class PlayScene extends Scene {
         this.game.input.setUiCapture(true);
       }
     }
+    // 星辰爆发时停（0.1s 冻结后恢复）
+    if (this.timeStopTimer > 0) {
+      this.timeStopTimer -= dt;
+      if (this.timeStopTimer <= 0) {
+        this.timeScale = 1;
+      }
+    }
     if (this.gameOver || this.isVictory || this.isLevelUpPaused || this.isPaused || this.dyingTimer > 0) return;
 
+    // 时间缩放（星辰爆发时停效果）
+    dt *= this.timeScale;
     this.gameTime += dt;
 
     this.game.context.playerX = this.player.x;
@@ -411,8 +429,12 @@ export class PlayScene extends Scene {
         // 擦弹：差一点命中（距离 < 擦弹半径且 >= 碰撞半径），每颗子弹只计一次
         b.grazed = true;
         this.player.grazeEnergy += 8;
-        this.particles.emitBurst(b.x, b.y, '#ffd700', 6, 100, 2.5, 0.3);
+        // 强视觉反馈：金色扩散圆环 + 屏幕边缘金闪 + 飘字聚合
+        this.particles.emitBurst(b.x, b.y, '#ffd700', 12, 140, 3, 0.35);
+        this.particles.emitBurst(b.x, b.y, '#fff6a3', 6, 100, 2.5, 0.25);
         this.damageTexts.add(this.player.x, this.player.y - 20, '✨ 擦弹! +8', '#ffd700');
+        // 屏幕边缘金闪 0.15s
+        this.grazeFlashTime = 0.15;
         // 能量满自动触发星辰爆发（清零能量）
         if (this.player.grazeEnergy >= this.player.grazeEnergyMax) {
           this.triggerStarBurst();
@@ -424,7 +446,22 @@ export class PlayScene extends Scene {
     if (this.contactDamageCooldown <= 0 && !this.player.invincible) {
       for (const e of this.enemies) {
         if (e.dead) continue;
-        if (Math.hypot(e.x - this.player.x, e.y - this.player.y) < e.config.radius + this.player.radius) {
+        const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+        const hitDist = e.config.radius + this.player.radius;
+        // 身体擦弹：距离在 [碰撞半径, 擦弹半径) 时计一次
+        if (dist >= hitDist && dist < this.player.grazeRadius) {
+          // 每 0.3s 每个敌人最多计一次身体擦弹
+          if (!e.hpBarTimer || e.hpBarTimer < 1.8) {
+            this.player.grazeEnergy += 4;
+            this.particles.emitBurst(e.x, e.y, '#ffd700', 8, 100, 2.5, 0.3);
+            this.damageTexts.add(this.player.x, this.player.y - 20, '✨ 擦弹! +4', '#ffd700');
+            this.grazeFlashTime = 0.15;
+            if (this.player.grazeEnergy >= this.player.grazeEnergyMax) {
+              this.triggerStarBurst();
+            }
+          }
+        }
+        if (dist < hitDist) {
           this.player.hp -= e.config.damage;
           this.damageTexts.add(this.player.x, this.player.y, `-${e.config.damage}`, '#ff5555');
           this.particles.emitBurst(this.player.x, this.player.y, '#ff5555', 10, 140);
@@ -498,6 +535,7 @@ export class PlayScene extends Scene {
     // 屏幕闪白衰减（星辰爆发）
     if (this.screenFlashTime > 0) this.screenFlashTime -= dt;
     if (this.damageFlashTime > 0) this.damageFlashTime -= dt;
+    if (this.grazeFlashTime > 0) this.grazeFlashTime -= dt;
     if (this.player.hitFlashTime > 0) this.player.hitFlashTime -= dt;
 
     this.particles.update(dt);
@@ -558,9 +596,25 @@ export class PlayScene extends Scene {
     }
     // 死亡去色过渡（dyingTimer 期间变暗）
     if (this.dyingTimer > 0) {
-      const dark = 1 - (this.dyingTimer / 0.6); // 0→1 渐暗
+      const dark = 1 - (this.dyingTimer / 0.6);
       ctx.save();
       ctx.fillStyle = `rgba(0, 0, 0, ${dark * 0.5})`;
+      ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
+      ctx.restore();
+    }
+    // 擦弹金闪（屏幕边缘，0.15s）
+    if (this.grazeFlashTime > 0) {
+      const gv = Math.min(1, this.grazeFlashTime / 0.15);
+      const grad = ctx.createRadialGradient(
+        platform.screenWidth() / 2, platform.screenHeight() / 2,
+        Math.min(platform.screenWidth(), platform.screenHeight()) * 0.3,
+        platform.screenWidth() / 2, platform.screenHeight() / 2,
+        Math.max(platform.screenWidth(), platform.screenHeight()) * 0.6
+      );
+      grad.addColorStop(0, 'rgba(255, 215, 0, 0)');
+      grad.addColorStop(1, `rgba(255, 215, 0, ${gv * 0.3})`);
+      ctx.save();
+      ctx.fillStyle = grad;
       ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
       ctx.restore();
     }
@@ -644,12 +698,15 @@ export class PlayScene extends Scene {
     ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#f8f8f2';
     ctx.fillText(`Lv.${this.player.level}`, expBarX, 52);
 
-    // 擦弹能量条（Lv 文字右侧：金色渐变，满额金色闪动；不满时半透明灰底）
-    const grazeBarW = 120;
-    const grazeBarH = 6;
+    // 擦弹能量条（Lv 文字右侧：180px 金色渐变 + 星标，满额金色闪动）
+    const grazeBarW = 180;
+    const grazeBarH = 8;
     const grazeBarX = expBarX + 60;
     const grazeBarY = 44;
     const grazeRatio = Math.max(0, Math.min(1, this.player.grazeEnergy / this.player.grazeEnergyMax));
+    // 星星图标
+    ctx.font = '10px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd700';
+    ctx.fillText('⭐', grazeBarX - 12, grazeBarY + 8);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
     ctx.fillRect(grazeBarX, grazeBarY, grazeBarW, grazeBarH);
     if (grazeRatio > 0) {
