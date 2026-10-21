@@ -5,7 +5,7 @@ import { ObjectPool } from '../utils/ObjectPool.js';
 
 export class Spawner {
   private timer = 0;
-  private baseInterval = 0.9; // 怪密度：1.3→0.9（枫岚批 B 方案）——割草对象 +44%，同屏上限不动防卡顿
+  private baseInterval = 1.1; // 怪密度：0.9 过密（枫岚实测），回调 1.1（比原始 1.3 仍密约 18%），同屏上限不动
   private bossSpawned = false;
 
   /** 同屏存活上限：怪潮不再无上限刷怪，Boss 登场不受此限（保证胜利可达） */

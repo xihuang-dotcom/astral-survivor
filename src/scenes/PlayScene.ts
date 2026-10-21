@@ -244,7 +244,7 @@ export class PlayScene extends Scene {
         desc: `威力提升，冷却缩短，提升射速与范围`,
         statLines: [
           `伤害: ${curDmg} → ${nextDmg} (+${pct}%)`,
-          `冷却: ${w.config.cooldown}s → ${(w.config.cooldown * Math.max(0.35, 1 - w.level * 0.08)).toFixed(2)}s`,
+          `冷却: ${w.config.cooldown}s → ${Math.max(0.2, w.config.cooldown * Math.max(0, 1 - w.level * 0.04)).toFixed(2)}s`,
         ],
         apply: () => {
           w.level += 1;

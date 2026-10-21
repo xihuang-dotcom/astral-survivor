@@ -58,16 +58,20 @@ export abstract class Weapon {
       const fireAim = aimDir ?? this.bufferedAim;
       const fired = this.fire(player, enemies, fireAim);
       if (fired) {
-        this.cooldownTimer = this.config.cooldown * this.cooldownScale();
+        // 绝对下限 0.2s（枫岚拍板"后期快速开火也没啥"）——按秒数兜底，换初档基准也不会漂
+        this.cooldownTimer = Math.max(Weapon.MIN_COOLDOWN, this.config.cooldown * this.cooldownScale());
         this.bufferedAim = null; // 预输入消费掉
       }
     }
   }
 
+  /** 冷却绝对下限（秒） */
+  public static readonly MIN_COOLDOWN = 0.2;
+
   protected cooldownScale(): number {
-    // 方案一：局内升级加攻速。每级 -4%，下限乘数 0.65（0.66s 基准下满级约 0.43s/发——保留"点射"手感，防满级机关枪）。
+    // 方案一：局内升级加攻速。每级 -4%，实际下限由 MIN_COOLDOWN 绝对值兜底（0.2s）。
     // 将来方案三演进：天赋树加的是初档基础值，此成长曲线不动。
-    return Math.max(0.65, 1 - (this.level - 1) * 0.04);
+    return Math.max(0, 1 - (this.level - 1) * 0.04);
   }
 
   protected abstract fire(player: Player, enemies: Enemy[], aimDir: AimDir): boolean;
