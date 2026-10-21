@@ -455,13 +455,15 @@ export class PlayScene extends Scene {
       }
     }
 
-    // 攻击输入（v2）：全屏 tap=单发 / hold=连发，统一 PC+移动端
+    // 攻击输入（v3）：右半屏轻点=单发（自动瞄准）/ 长按拖动=连发，统一 PC+移动端
     const playerScreen = {
       x: this.player.x - this.game.camera.x,
       y: this.player.y - this.game.camera.y,
     };
     const attack = this.game.input.getAttack(playerScreen);
-    const fireAim = attack ? { x: attack.aimX, y: attack.aimY } : null;
+    let fireAim = attack ? { x: attack.aimX, y: attack.aimY } : null;
+    // 移动端轻点单发：方向=自动瞄准最近敌人（无敌人则用最后朝向）
+    if (attack?.autoAim) fireAim = this.resolveTapAim();
 
     for (const w of this.weapons) {
       // 只有单击（hold=false 的一次性 firing）才登记预输入；长按由 aimDir 驱动冷却节拍连射
@@ -632,6 +634,30 @@ export class PlayScene extends Scene {
     }
   }
 
+  /**
+   * 轻点单发方向：自动瞄准最近敌人；无敌人则用最后朝向（最近瞄准方向，兜底朝右）。
+   * 只影响移动端轻点单发；长按连发用摇杆实时向量，PC 鼠标用指针方向。
+   */
+  private resolveTapAim(): { x: number; y: number } {
+    let best: Enemy | null = null;
+    let bestD = Infinity;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    if (best) {
+      const dx = best.x - this.player.x;
+      const dy = best.y - this.player.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 0.001) return { x: dx / len, y: dy / len };
+    }
+    return this.game.input.getLastAim() ?? { x: 1, y: 0 };
+  }
+
   /* ========== 渲染 ========== */
   public render(ctx: CanvasRenderingContext2D): void {
     const camX = this.game.camera.x;
@@ -648,6 +674,12 @@ export class PlayScene extends Scene {
     this.player.render(ctx, this.player.x - camX, this.player.y - camY);
     for (const w of this.weapons) w.renderProjectiles(ctx, camX, camY);
     this.damageTexts.render(ctx, camX, camY);
+
+    // 攻击方向指示器（右摇杆瞄准期间：半透明细线+箭头，透明度≤0.5 避让弹幕）
+    this.game.input.renderAimIndicator(ctx, {
+      x: this.player.x - camX,
+      y: this.player.y - camY,
+    });
 
     this.renderHUD(ctx);
     this.renderBossBar(ctx);

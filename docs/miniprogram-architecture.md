@@ -118,8 +118,8 @@ platform.requestFrame → loop(t, token)
 ```
 手指按压 → wx.onTouchStart → bridgeTouch → canvas.dispatchEvent('touchstart')
   → InputManager（监听在 canvas 上）
-  ├ 左半屏触点 → moveStick 移动摇杆（角色跟随）
-  ├ 右半屏触点 → aimStick 瞄准摇杆（推住才开火，方向=弹道方向，松手停火）
+  ├ 左半屏触点 → moveStick 移动摇杆（角色跟随；左指永不登记攻击）
+  ├ 右半屏触点 → aimStick 瞄准摇杆（按住拖动=瞄准连发，拖动实时改向；轻点=单发自动瞄准）
   └ 多指 identifier 区分，互不抢占
 点击链（按钮/UI）：touchend → Game.emitSceneClick → 事件总线 `scene_<name>_click`
 ```
@@ -184,7 +184,7 @@ wx.onAppShow → platform.onVisibilityChange(false) → game.resume()（开新�
 - **名称**：星界幸存者（Star Realm Survivors）
 - **版本**：0.1.0 ｜ **类目**：游戏 → 休闲游戏（以后台实际可选类目为准）
 - **一句话简介**：二次元魔法少女「幸存者like」割草游戏——双摇杆操作，升级三选一，击败 Boss 通关解锁新关卡。
-- **操作说明**：左半屏拖动移动；右半屏拖动瞄准并开火（松手停火）；右下角按钮翻滚闪避；升级时三选一强化。
+- **操作说明**：左半屏拖动=移动，右半屏按住拖动=瞄准连发，轻点=单发（自动瞄准最近敌人）；升级时三选一强化。
 - **合规声明**：单机游戏，无网络请求、无用户信息收集、无内购无广告；存档仅存本机。
 
 ---
