@@ -84,7 +84,10 @@ export interface TouchLike {
  */
 export class InputManager {
   private keys: Set<string> = new Set();
-  private readonly maxRadius = 60;
+  // 摇杆位移半径 50px——照抄 Sentry Sentaur Survivors（Apache 2.0）FloatingOnScreenStick._movementRange=50
+  private readonly maxRadius = 50;
+  /** 瞄准摇杆更小（枫岚：攻击虚拟摇杆调小一些） */
+  private readonly aimRingRadius = 38;
 
   // 浮动移动摇杆（左半屏）
   private moveStick: MoveStick = {
@@ -549,7 +552,7 @@ export class InputManager {
       ctx.restore();
     }
 
-    // 瞄准摇杆（#ff79c6 系，与移动摇杆区分）
+    // 瞄准摇杆（#ff79c6 系，比移动摇杆小——枫岚要求调小）
     const alpha = this.aimStickAlpha();
     if (alpha > 0) {
       const ox = this.aimStick.originX;
@@ -561,28 +564,28 @@ export class InputManager {
         const dx = this.aimStick.curX - ox;
         const dy = this.aimStick.curY - oy;
         const dist = Math.hypot(dx, dy);
-        const eff = Math.min(dist, this.maxRadius);
+        const eff = Math.min(dist, this.aimRingRadius);
         if (dist > 0.001) {
           kx = ox + (dx / dist) * eff;
           ky = oy + (dy / dist) * eff;
         }
       } else if (this.aimStick.hasDir) {
-        kx = ox + this.aimStick.dirX * this.maxRadius * 0.6;
-        ky = oy + this.aimStick.dirY * this.maxRadius * 0.6;
+        kx = ox + this.aimStick.dirX * this.aimRingRadius * 0.6;
+        ky = oy + this.aimStick.dirY * this.aimRingRadius * 0.6;
       }
 
       ctx.save();
       // 摇杆底盘
       ctx.beginPath();
-      ctx.arc(ox, oy, this.maxRadius, 0, Math.PI * 2);
+      ctx.arc(ox, oy, this.aimRingRadius, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(255, 121, 198, ${0.12 * alpha})`;
       ctx.fill();
       ctx.strokeStyle = `rgba(255, 121, 198, ${0.35 * alpha})`;
       ctx.lineWidth = 2;
       ctx.stroke();
-      // 摇杆头
+      // 摇杆头（小一号）
       ctx.beginPath();
-      ctx.arc(kx, ky, 24, 0, Math.PI * 2);
+      ctx.arc(kx, ky, 15, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(255, 121, 198, ${0.5 * alpha})`;
       ctx.fill();
       ctx.restore();
@@ -590,32 +593,40 @@ export class InputManager {
   }
 
   /**
-   * 攻击方向指示器：瞄准期间从角色向瞄准方向画半透明细线+箭头。
-   * 透明度≤0.5 避让弹幕；抬指随摇杆 0.2s 淡出。
+   * 攻击方向指示器：从擦弹圈边缘发出的小箭头图标（枫岚：不要长线，刚出擦弹圈即可）。
+   * 只画箭头本体：短柄+三角头，起点 grazeR+4，尖端 grazeR+34。透明度≤0.5 避让弹幕，抬指随摇杆淡出。
    */
-  public renderAimIndicator(ctx: CanvasRenderingContext2D, playerScreen: { x: number; y: number }): void {
+  public renderAimIndicator(
+    ctx: CanvasRenderingContext2D,
+    playerScreen: { x: number; y: number },
+    grazeR: number
+  ): void {
     const alpha = this.aimStickAlpha();
     if (alpha <= 0) return;
     const d = this.aimDir(playerScreen);
-    const len = 170;
-    const ex = playerScreen.x + d.x * len;
-    const ey = playerScreen.y + d.y * len;
+    // 小箭头：从擦弹圈边缘伸出 30px（起点 grazeR+4 → 尖端 grazeR+34）
+    const r0 = grazeR + 4;
+    const r1 = grazeR + 34;
+    const ang = Math.atan2(d.y, d.x);
+    const tipX = playerScreen.x + d.x * r1;
+    const tipY = playerScreen.y + d.y * r1;
+    const baseX = playerScreen.x + d.x * r0;
+    const baseY = playerScreen.y + d.y * r0;
 
     ctx.save();
-    // 细线（透明度 ≤0.5）
-    ctx.globalAlpha = Math.min(0.5, 0.4 * alpha);
+    ctx.globalAlpha = Math.min(0.5, 0.45 * alpha);
+    // 短柄
     ctx.strokeStyle = '#ff79c6';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(playerScreen.x, playerScreen.y);
-    ctx.lineTo(ex, ey);
+    ctx.moveTo(baseX, baseY);
+    ctx.lineTo(tipX - d.x * 8, tipY - d.y * 8);
     ctx.stroke();
-    // 箭头
-    const ang = Math.atan2(d.y, d.x);
+    // 三角箭头
     ctx.beginPath();
-    ctx.moveTo(ex, ey);
-    ctx.lineTo(ex - Math.cos(ang - 0.45) * 12, ey - Math.sin(ang - 0.45) * 12);
-    ctx.lineTo(ex - Math.cos(ang + 0.45) * 12, ey - Math.sin(ang + 0.45) * 12);
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(tipX - Math.cos(ang - 0.5) * 11, tipY - Math.sin(ang - 0.5) * 11);
+    ctx.lineTo(tipX - Math.cos(ang + 0.5) * 11, tipY - Math.sin(ang + 0.5) * 11);
     ctx.closePath();
     ctx.fillStyle = '#ff79c6';
     ctx.fill();

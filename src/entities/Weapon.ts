@@ -69,9 +69,9 @@ export abstract class Weapon {
   public static readonly MIN_COOLDOWN = 0.2;
 
   protected cooldownScale(): number {
-    // 方案一：局内升级加攻速。每级 -4%，实际下限由 MIN_COOLDOWN 绝对值兜底（0.2s）。
+    // 方案一：局内升级加攻速。每级 -8%（枫岚："攻速升级后加的多一些"），实际下限由 MIN_COOLDOWN 绝对值兜底（0.2s）。
     // 将来方案三演进：天赋树加的是初档基础值，此成长曲线不动。
-    return Math.max(0, 1 - (this.level - 1) * 0.04);
+    return Math.max(0, 1 - (this.level - 1) * 0.08);
   }
 
   protected abstract fire(player: Player, enemies: Enemy[], aimDir: AimDir): boolean;

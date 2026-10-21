@@ -9,6 +9,8 @@ export interface StageConfig {
   bossId: string;
   /** Boss 登场秒数（= targetTime；独立字段方便以后做"提前预警/延后狂暴"变体） */
   spawnAfter: number;
+  /** 刷怪基础间隔（秒）——分关配置（枫岚：第一关3s，别一上来就难） */
+  spawnInterval: number;
 }
 
 export const STAGES: StageConfig[] = [
@@ -21,6 +23,7 @@ export const STAGES: StageConfig[] = [
     bossName: '虚空魔女·艾莉丝',
     bossId: 'boss_witch',
     spawnAfter: 90,
+    spawnInterval: 3.0, // 枫岚：第一关怪密度 3s，新手友好
   },
   {
     id: 2,
@@ -31,5 +34,6 @@ export const STAGES: StageConfig[] = [
     bossName: '炽炎狂暴领主',
     bossId: 'boss_inferno',
     spawnAfter: 120,
+    spawnInterval: 1.1,
   },
 ];

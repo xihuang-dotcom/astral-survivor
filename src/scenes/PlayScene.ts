@@ -82,6 +82,8 @@ export class PlayScene extends Scene {
   private upgradeOptions: UpgradeOption[] = [];
   /** 升级效果确认（枫岚要求）：选完强化后强制展示生效数值，点击【确认继续】才恢复战斗 */
   private appliedUpgrade: { title: string; desc: string; statLines: string[] } | null = null;
+  /** 升级弹窗点击就绪时刻：弹窗出现后 400ms 内不接受点击（防"没看清就误触"） */
+  private upgradeClickReadyAt = 0;
   /** B1：待弹出的升级次数（一次吃多颗宝石连升多级时排队，防吞级） */
   private pendingLevelUps = 0;
   /** T 层：教学横幅文本（开局提示 / 首次擦弹 / 首次爆发） */
@@ -141,6 +143,7 @@ export class PlayScene extends Scene {
     this.isLevelUpPaused = false;
     this.isPaused = false;
     this.appliedUpgrade = null;
+    this.upgradeClickReadyAt = 0;
     this.activeBoss = null;
     this.bossWarningTimer = 0;
     this.contactDamageCooldown = 0;
@@ -210,6 +213,9 @@ export class PlayScene extends Scene {
   }
 
   private handleUpgradeClick(cx: number, cy: number): void {
+    // 防误触：弹窗出现后 400ms 内不接受任何点击（玩家还没看清选项）
+    if (performance.now() < this.upgradeClickReadyAt) return;
+
     // 阶段2：效果确认——只认【确认继续】按钮，点其他处无效（强制玩家看清升级效果）
     if (this.appliedUpgrade) {
       const bw = 200, bh = 48;
@@ -254,6 +260,10 @@ export class PlayScene extends Scene {
   private triggerLevelUp(): void {
     this.isLevelUpPaused = true;
     this.game.input.setUiCapture(true);
+    // 防误触（枫岚实测：弹窗跳出瞬间手指还按在攻击键上，抬手即误选）：
+    // 吞掉弹窗出现前已按住的手指的抬起事件，且 400ms 内点击一律忽略（看清楚再选）
+    this.game.swallowActiveTouches();
+    this.upgradeClickReadyAt = performance.now() + 400;
     const pool: UpgradeOption[] = [];
 
     for (const w of this.weapons) {
@@ -265,7 +275,7 @@ export class PlayScene extends Scene {
         desc: `威力提升，冷却缩短，提升射速与范围`,
         statLines: [
           `伤害: ${curDmg} → ${nextDmg} (+${pct}%)`,
-          `冷却: ${w.config.cooldown}s → ${Math.max(0.2, w.config.cooldown * Math.max(0, 1 - w.level * 0.04)).toFixed(2)}s`,
+          `冷却: ${w.config.cooldown}s → ${Math.max(0.2, w.config.cooldown * Math.max(0, 1 - w.level * 0.08)).toFixed(2)}s`,
         ],
         apply: () => {
           w.level += 1;
@@ -675,11 +685,12 @@ export class PlayScene extends Scene {
     for (const w of this.weapons) w.renderProjectiles(ctx, camX, camY);
     this.damageTexts.render(ctx, camX, camY);
 
-    // 攻击方向指示器（右摇杆瞄准期间：半透明细线+箭头，透明度≤0.5 避让弹幕）
-    this.game.input.renderAimIndicator(ctx, {
-      x: this.player.x - camX,
-      y: this.player.y - camY,
-    });
+    // 攻击方向指示器（擦弹圈边缘的小箭头图标）
+    this.game.input.renderAimIndicator(
+      ctx,
+      { x: this.player.x - camX, y: this.player.y - camY },
+      this.player.grazeRadius
+    );
 
     this.renderHUD(ctx);
     this.renderBossBar(ctx);

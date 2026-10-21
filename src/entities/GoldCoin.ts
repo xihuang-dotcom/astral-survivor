@@ -5,9 +5,9 @@ export class GoldCoin {
   public dead = false;
 
   private animTimer: number;
-  private readonly magnetRadius = 140;
+  private readonly magnetRadius = 9999; // 全屏自动拾取（枫岚：拾取风险>收益，改自动）
   private readonly collectRadius = 22;
-  private readonly magnetSpeed = 480;
+  private readonly magnetSpeed = 560;
 
   constructor(x: number, y: number, value = 5) {
     this.x = x;

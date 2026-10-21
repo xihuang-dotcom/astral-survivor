@@ -10,10 +10,10 @@ export class ExpGem {
 
   private animTimer: number;
 
-  // 吸附参数
-  private readonly magnetRadius = 120;  // 进入此范围开始吸附
+  // 吸附参数（枫岚：自动拾取——全屏磁吸，经验直接飞向玩家）
+  private readonly magnetRadius = 9999; // 全屏自动拾取
   private readonly collectRadius = 20;  // 进入此范围实际拾取
-  private readonly magnetSpeed = 420;
+  private readonly magnetSpeed = 520;
 
   constructor(x: number, y: number, value: number) {
     this.x = x;

@@ -50,7 +50,7 @@ export class Spawner {
     this.timer -= dt;
     if (this.timer > 0) return;
 
-    const interval = Math.max(0.18, this.baseInterval - gameTime / 100);
+    const interval = Math.max(0.18, (stage.spawnInterval ?? this.baseInterval) - gameTime / 100);
     this.timer = interval;
 
     if (out.length >= Spawner.MAX_ALIVE) return;

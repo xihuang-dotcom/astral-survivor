@@ -116,15 +116,51 @@ export class Game {
     this.canvas.addEventListener('touchend', (e) => {
       const t = e.changedTouches?.[0];
       if (t) {
+        // 弹窗吞触点：弹窗出现前已按住的手指，抬起不算点击（防误触选卡）
+        this.activeTouchIds.delete(t.identifier);
+        if (this.swallowedTouchIds.has(t.identifier)) {
+          this.swallowedTouchIds.delete(t.identifier);
+          return;
+        }
         // A4：标记 500ms 窗口，窗口内吞掉随后的合成 click（不影响窗口外真实 click）
         this.suppressClickUntil = Date.now() + 500;
         this.emitSceneClick(t.clientX, t.clientY);
       }
     });
+    // 触点跟踪：记录当前按住的手指（供 swallowActiveTouches 吞抬手）
+    this.canvas.addEventListener('touchstart', (e) => {
+      const list = e.changedTouches;
+      if (list) {
+        for (let i = 0; i < list.length; i++) this.activeTouchIds.add(list[i].identifier);
+      }
+    }, { passive: true });
+    this.canvas.addEventListener('touchcancel', (e) => {
+      const list = e.changedTouches;
+      if (list) {
+        for (let i = 0; i < list.length; i++) {
+          this.activeTouchIds.delete(list[i].identifier);
+          this.swallowedTouchIds.delete(list[i].identifier);
+        }
+      }
+    }, { passive: true });
   }
 
   /** A4：双触发去重——touchend 后 500ms 内吞掉合成 click，窗口外不拦 */
   private suppressClickUntil = 0;
+
+  /** 触点跟踪（防升级弹窗误触）：当前按住的手指 id */
+  private activeTouchIds = new Set<number>();
+  /** 弹窗弹出瞬间已按住的手指 id——这些手指抬起不算点击 */
+  private swallowedTouchIds = new Set<number>();
+
+  /**
+   * 弹窗弹出时调用：吞掉"弹窗出现前就已按下"的手指的抬起事件。
+   * 防止战斗中按住攻击的手指在弹窗出现后抬手时误触选卡（枫岚实测痛点）。
+   */
+  public swallowActiveTouches(): void {
+    for (const id of this.activeTouchIds) this.swallowedTouchIds.add(id);
+    this.activeTouchIds.clear();
+  }
 
   /** 根据当前场景名派发点击（如 scene_menu_click、scene_play_click） */
   private emitSceneClick(clientX: number, clientY: number): void {
