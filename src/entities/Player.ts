@@ -27,6 +27,14 @@ export class Player {
   public grazeEnergyMax = 100;
   /** 擦弹判定半径：子弹与玩家距离小于该值且未命中时计一次擦弹（加宽至 52px，判定带 30px） */
   public grazeRadius = 52;
+  /** 擦弹连击计数（3 秒窗口内再次擦弹则续期，受伤断连） */
+  public grazeCombo = 0;
+  /** 连击窗口倒计时（秒），归零断连 */
+  public grazeComboTimer = 0;
+  /** 是否已触发过首次擦弹（T-2 首次强化反馈用） */
+  public firstGrazeShown = false;
+  /** 是否已提示过首次星辰爆发（T-3 教学提示用） */
+  public firstBurstShown = false;
   /** 星辰爆发无敌帧计时器（秒），> 0 时无敌 */
   public invincibleTime = 0;
   /** 受伤红闪计时器（秒），> 0 时角色闪红 */
@@ -57,6 +65,11 @@ export class Player {
   public update(dt: number, moveInput: InputVector): void {
     // 星辰爆发无敌帧倒计时
     if (this.invincibleTime > 0) this.invincibleTime -= dt;
+    // 擦弹连击窗口倒计时（归零断连）
+    if (this.grazeComboTimer > 0) {
+      this.grazeComboTimer -= dt;
+      if (this.grazeComboTimer <= 0) this.grazeCombo = 0;
+    }
 
     if (moveInput.x !== 0 || moveInput.y !== 0) {
       this.x += moveInput.x * this.speed * dt;

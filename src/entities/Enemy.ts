@@ -20,6 +20,8 @@ export class Enemy {
   public isElite = false;
   /** 血条显示计时器（受击后 2s 内显示） */
   public hpBarTimer = 0;
+  /** 身体擦弹防刷冷却（每敌人独立 0.4s 节拍，步骤1 提前引入） */
+  public bodyGrazeCd = 0;
 
   /**
    * 对象池复用时必须调用 reset() 彻底初始化
@@ -38,6 +40,7 @@ export class Enemy {
     this.knockbackVy = 0;
     this.hitFlash = 0;
     this.hpBarTimer = 0;
+    this.bodyGrazeCd = 0;
     this.isElite = false;
     this.dead = false;
     // 行为状态机清零
@@ -102,6 +105,7 @@ export class Enemy {
 
     if (this.hitFlash > 0) this.hitFlash -= dt;
     if (this.hpBarTimer > 0) this.hpBarTimer -= dt;
+    if (this.bodyGrazeCd > 0) this.bodyGrazeCd -= dt;
   }
 
   /**

@@ -86,7 +86,8 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     speed: 60,
     damage: 6,
     expDrop: 3,
-    spawnAfter: 35,
+    // E-1：35s → 15s 提前登场——弹幕是擦弹教材，前 20 秒就要让玩家见到第一条弹幕
+    spawnAfter: 15,
     weight: 30,
     behavior: 'archer',
   },

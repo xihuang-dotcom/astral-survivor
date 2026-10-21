@@ -82,6 +82,12 @@ export class PlayScene extends Scene {
   private upgradeOptions: UpgradeOption[] = [];
   /** B1：待弹出的升级次数（一次吃多颗宝石连升多级时排队，防吞级） */
   private pendingLevelUps = 0;
+  /** T 层：教学横幅文本（开局提示 / 首次擦弹 / 首次爆发） */
+  private hintText = '';
+  /** T 层：教学横幅剩余显示秒数 */
+  private hintTimer = 0;
+  /** E-2：慢速教学弹剩余数——本关前 3 发敌弹 135px/s（正式弹 220），新手来得及贴弹 */
+  private teachingShotsLeft = 3;
 
   /* ========== 生命周期 ========== */
   public init(): void {
@@ -138,6 +144,10 @@ export class PlayScene extends Scene {
     this.screenFlashTime = 0;
     this.damageFlashTime = 0;
     this.dyingTimer = 0;
+    // T-1 开局提示：一句话把"金色圆环 = 擦弹区"的空间语言教完
+    this.hintText = '贴近弹幕但别撞上——金色圆环内擦过即可积攒星辰能量！';
+    this.hintTimer = 4.5;
+    this.teachingShotsLeft = 3;
 
     this.game.context.playerX = this.player.x;
     this.game.context.playerY = this.player.y;
@@ -304,12 +314,36 @@ export class PlayScene extends Scene {
   };
 
   /**
+   * 擦弹成功统一入口（F-3 连击 + T-2 首次强化）。
+   * 任何擦弹路径（弹幕/身体）都调这里，保证连击计数与首次反馈只写一份。
+   */
+  private onGrazeSuccess(): void {
+    // F-3 连击：3 秒窗口续期
+    this.player.grazeCombo += 1;
+    this.player.grazeComboTimer = 3.0;
+    // T-2 首次擦弹强化：慢放 0.25s + 大字，成就感锚定
+    if (!this.player.firstGrazeShown) {
+      this.player.firstGrazeShown = true;
+      this.timeScale = 0.3;
+      this.timeStopTimer = 0.25;
+      this.hintText = '✨ 擦弹成功！就是这种贴着弹幕的感觉！';
+      this.hintTimer = 2.0;
+    }
+  }
+
+  /**
    * 星辰爆发：擦弹能量满额自动触发，能量清零。
    * 对半径 200px 内所有敌人造成 50 + 等级*10 点伤害，
    * 玩家获得 0.5s 无敌帧，附带大范围粒子爆发、屏幕闪白与飘字。
    */
   private triggerStarBurst(): void {
     this.player.grazeEnergy = 0;
+    // T-3 首次爆发教学：让玩家理解"攒 → 爆"资源循环
+    if (!this.player.firstBurstShown) {
+      this.player.firstBurstShown = true;
+      this.hintText = '🌟 星辰爆发！能量攒满会自动释放';
+      this.hintTimer = 2.5;
+    }
     this.player.invincibleTime = 0.5;
     // 满额时停 0.1s（戏剧感：先冻结再爆发）
     this.timeScale = 0.0;
@@ -392,7 +426,10 @@ export class PlayScene extends Scene {
         e.wantShoot = false;
         const dir = e.shootDir;
         const b = this.bulletPool.acquire();
-        b.reset(e.x, e.y, dir.x, dir.y);
+        // E-2 教学慢弹：每关前 3 发 135px/s（正式 220），擦弹窗口 ~215ms，新手来得及贴
+        const teaching = this.teachingShotsLeft > 0;
+        if (teaching) this.teachingShotsLeft--;
+        b.reset(e.x, e.y, dir.x, dir.y, teaching ? 135 : 220);
         this.enemyBullets.push(b);
       }
     }
@@ -427,6 +464,9 @@ export class PlayScene extends Scene {
         this.bulletPool.release(b);
         if (!this.player.invincible) {
           this.player.hp -= b.damage;
+          // 受伤断连：擦弹连击惩罚明确
+          this.player.grazeCombo = 0;
+          this.player.grazeComboTimer = 0;
           this.damageTexts.add(this.player.x, this.player.y, `-${b.damage}`, '#a3e635');
           this.particles.emitBurst(this.player.x, this.player.y, '#a3e635', 8, 120);
           this.game.camera.shake(0.2);
@@ -446,6 +486,7 @@ export class PlayScene extends Scene {
         this.damageTexts.add(this.player.x, this.player.y - 20, '✨ 擦弹! +8', '#ffd700');
         // 屏幕边缘金闪 0.15s
         this.grazeFlashTime = 0.15;
+        this.onGrazeSuccess();
         // 能量满自动触发星辰爆发（清零能量）
         if (this.player.grazeEnergy >= this.player.grazeEnergyMax) {
           this.triggerStarBurst();
@@ -461,12 +502,14 @@ export class PlayScene extends Scene {
         const hitDist = e.config.radius + this.player.radius;
         // 身体擦弹：距离在 [碰撞半径, 擦弹半径) 时计一次
         if (dist >= hitDist && dist < this.player.grazeRadius) {
-          // 每 0.3s 每个敌人最多计一次身体擦弹
-          if (!e.hpBarTimer || e.hpBarTimer < 1.8) {
+          // 每 0.4s 每个敌人最多计一次身体擦弹（独立 bodyGrazeCd 冷却，防持续贴身刷能量）
+          if (e.bodyGrazeCd <= 0) {
+            e.bodyGrazeCd = 0.4;
             this.player.grazeEnergy += 4;
             this.particles.emitBurst(e.x, e.y, '#ffd700', 8, 100, 2.5, 0.3);
             this.damageTexts.add(this.player.x, this.player.y - 20, '✨ 擦弹! +4', '#ffd700');
             this.grazeFlashTime = 0.15;
+            this.onGrazeSuccess();
             if (this.player.grazeEnergy >= this.player.grazeEnergyMax) {
               this.triggerStarBurst();
             }
@@ -474,6 +517,9 @@ export class PlayScene extends Scene {
         }
         if (dist < hitDist) {
           this.player.hp -= e.config.damage;
+          // 受伤断连
+          this.player.grazeCombo = 0;
+          this.player.grazeComboTimer = 0;
           this.damageTexts.add(this.player.x, this.player.y, `-${e.config.damage}`, '#ff5555');
           this.particles.emitBurst(this.player.x, this.player.y, '#ff5555', 10, 140);
           this.game.camera.shake(0.25);
@@ -547,6 +593,7 @@ export class PlayScene extends Scene {
     if (this.screenFlashTime > 0) this.screenFlashTime -= dt;
     if (this.damageFlashTime > 0) this.damageFlashTime -= dt;
     if (this.grazeFlashTime > 0) this.grazeFlashTime -= dt;
+    if (this.hintTimer > 0) this.hintTimer -= dt;
     if (this.player.hitFlashTime > 0) this.player.hitFlashTime -= dt;
 
     this.particles.update(dt);
@@ -575,12 +622,14 @@ export class PlayScene extends Scene {
     this.particles.render(ctx, camX, camY);
     for (const e of this.enemies) e.render(ctx, e.x - camX, e.y - camY);
     for (const b of this.enemyBullets) b.render(ctx, b.x - camX, b.y - camY);
+    this.renderGrazeRing(ctx, camX, camY);
     this.player.render(ctx, this.player.x - camX, this.player.y - camY);
     for (const w of this.weapons) w.renderProjectiles(ctx, camX, camY);
     this.damageTexts.render(ctx, camX, camY);
 
     this.renderHUD(ctx);
     this.renderBossBar(ctx);
+    this.renderHintBanner(ctx);
 
     // 星辰爆发屏幕闪白（覆盖整个画面，随时间衰减）
     if (this.screenFlashTime > 0) {
@@ -642,6 +691,42 @@ export class PlayScene extends Scene {
   }
 
   /* ---------- 渲染私有方法 ---------- */
+
+  /**
+   * S 层：擦弹判定环可视化（嵌入第一层——把判定带画出来）。
+   * 空间语言：红内 = 中弹区，金带 = 擦弹区，环外 = 安全区。
+   * S-3：敌弹进入环内时金环亮度 ×1.6 并脉冲闪动。
+   */
+  private renderGrazeRing(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
+    const px = this.player.x - camX;
+    const py = this.player.y - camY;
+    const grazeR = this.player.grazeRadius;
+    const hitR = this.player.radius;
+
+    // S-3 逼近脉冲：环内有敌弹时增亮脉冲
+    let bulletNear = false;
+    for (const b of this.enemyBullets) {
+      const d = Math.hypot(b.x - this.player.x, b.y - this.player.y);
+      if (d < grazeR) { bulletNear = true; break; }
+    }
+    const pulse = bulletNear ? 1.6 + Math.sin(this.gameTime * 18) * 0.5 : 1;
+
+    ctx.save();
+    // S-2 危险区（命中区内圈红/橙）
+    ctx.beginPath();
+    ctx.arc(px, py, hitR, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255, 100, 60, ${0.22 * Math.min(pulse, 1.4)})`;
+    ctx.fill();
+
+    // S-1 擦弹环（金色细环 = 擦弹半径，常驻低透明）
+    ctx.beginPath();
+    ctx.arc(px, py, grazeR, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255, 215, 0, ${0.3 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private renderGround(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
     ctx.fillStyle = this.currentStageConfig.themeColor;
     ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
@@ -710,14 +795,15 @@ export class PlayScene extends Scene {
     ctx.fillText(`Lv.${this.player.level}`, expBarX, 52);
 
     // 擦弹能量条（Lv 文字右侧：180px 金色渐变 + 星标，满额金色闪动）
+    // F-2 能量条正名：加粗 + "星辰能量"文字，玩家随时知道这条是什么
     const grazeBarW = 180;
-    const grazeBarH = 8;
+    const grazeBarH = 10;
     const grazeBarX = expBarX + 60;
     const grazeBarY = 44;
     const grazeRatio = Math.max(0, Math.min(1, this.player.grazeEnergy / this.player.grazeEnergyMax));
-    // 星星图标
-    ctx.font = '10px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd700';
-    ctx.fillText('⭐', grazeBarX - 12, grazeBarY + 8);
+    // 星星图标 + 名称
+    ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd700';
+    ctx.fillText('⭐ 星辰', grazeBarX - 48, grazeBarY + 8);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
     ctx.fillRect(grazeBarX, grazeBarY, grazeBarW, grazeBarH);
     if (grazeRatio > 0) {
@@ -729,10 +815,47 @@ export class PlayScene extends Scene {
       ctx.fillStyle = grad;
       ctx.fillRect(grazeBarX, grazeBarY, grazeBarW * grazeRatio, grazeBarH);
     }
+    // F-3 连击显示：能量条尾部"擦弹 ×N"，3 秒无擦弹转灰消失
+    if (this.player.grazeCombo >= 2) {
+      const comboAlpha = Math.min(1, this.player.grazeComboTimer / 1.0);
+      const comboColor = this.player.grazeComboTimer > 1 ? '#ffd700' : '#aaaaaa';
+      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
+      ctx.fillStyle = comboColor;
+      ctx.globalAlpha = 0.5 + comboAlpha * 0.5;
+      ctx.fillText(`擦弹 ×${this.player.grazeCombo}`, grazeBarX + grazeBarW + 8, grazeBarY + 8);
+      ctx.globalAlpha = 1;
+    }
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#f1fa8c'; ctx.fillText(`💰 收益: ${this.goldGained}`, platform.screenWidth() - 16, 26);
     ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillText(`击杀: ${this.killCount}`, platform.screenWidth() - 16, 44);
+    ctx.restore();
+  }
+
+  /**
+   * T 层：教学横幅（开局提示 / 首次擦弹 / 首次爆发）。
+   * 顶部横幅式，轻量不打断战斗；展示时间到点自动淡出。
+   */
+  private renderHintBanner(ctx: CanvasRenderingContext2D): void {
+    if (this.hintTimer <= 0 || !this.hintText) return;
+    ctx.save();
+    // 淡入淡出（首尾 0.3s）
+    const alpha = Math.min(1, this.hintTimer / 0.3);
+    ctx.globalAlpha = alpha;
+    const y = 110;
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    const w = Math.min(platform.screenWidth() * 0.9, ctx.measureText(this.hintText).width + 48);
+    const x = (platform.screenWidth() - w) / 2;
+    // 半透明底条
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(x, y - 20, w, 32);
+    ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y - 20, w, 32);
+    // 文字
+    ctx.fillStyle = '#ffe9a3';
+    ctx.fillText(this.hintText, platform.screenWidth() / 2, y);
     ctx.restore();
   }
 
