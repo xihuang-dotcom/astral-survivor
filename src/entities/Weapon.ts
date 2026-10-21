@@ -65,8 +65,9 @@ export abstract class Weapon {
   }
 
   protected cooldownScale(): number {
-    // 攻速成长收敛：每级 -4%（原 -8% 过快），下限 0.55（原 0.35 会让满级变成无脑机关枪）
-    return Math.max(0.55, 1 - (this.level - 1) * 0.04);
+    // 方案一：局内升级加攻速。每级 -4%，下限乘数 0.65（0.66s 基准下满级约 0.43s/发——保留"点射"手感，防满级机关枪）。
+    // 将来方案三演进：天赋树加的是初档基础值，此成长曲线不动。
+    return Math.max(0.65, 1 - (this.level - 1) * 0.04);
   }
 
   protected abstract fire(player: Player, enemies: Enemy[], aimDir: AimDir): boolean;
