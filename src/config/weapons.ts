@@ -32,10 +32,10 @@ export const WEAPON_TYPES: Record<string, WeaponConfig> = {
     id: 'orbitalSpheres',
     name: '星辰法球',
     description: '环绕自身旋转的护体星球，击退贴脸怪潮',
-    damage: 2,
+    damage: 2.5, // 2→2.5（枫岚批 B 方案：自动火力补割草面）
     cooldown: 0.1, // 持续存在（法球常驻，开火节拍无意义）
     projectileSpeed: 3.5, // 旋转角速度 (rad/s)
-    projectileCount: 2, // 初始 2 颗法球
+    projectileCount: 3, // 初始 3 颗法球（原 2 颗，B 方案增强常驻输出）
     range: 75, // 旋转半径
     color: '#8be9fd',
     hitCooldown: 0.35, // 同一怪受击节拍 350ms（原硬编码值，提到配置表统一管理）
@@ -45,7 +45,7 @@ export const WEAPON_TYPES: Record<string, WeaponConfig> = {
     name: '天罚神雷',
     description: '引动九天雷霆随机轰击大范围内密集怪群',
     damage: 8,
-    cooldown: 2.2,
+    cooldown: 1.8, // 2.2→1.8（枫岚批 B 方案：清场爽感更密）
     projectileSpeed: 0,
     projectileCount: 1,
     range: 500,
