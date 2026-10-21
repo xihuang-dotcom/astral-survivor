@@ -7,7 +7,8 @@ export interface InputVector {
 
 /** 统一攻击接口：PC 鼠标 + 移动端点按/长按，全屏可点 */
 export interface AttackState {
-  firing: boolean; // 是否正在开火（单发瞬间 true，连发持续 true）
+  firing: boolean; // 有攻击输入（单击瞬间 true / 长按持续 true）
+  hold: boolean;   // 长按连发中（true 时 firing 持续为 true）；单击瞬间为 false
   aimX: number;    // 瞄准方向（归一化），从玩家指向触点/鼠标
   aimY: number;
 }
@@ -358,14 +359,14 @@ export class InputManager {
       if (len < 4) return null; // 鼠标太近视为无效
       const aimX = dx / len;
       const aimY = dy / len;
-      // 连发中持续返回 firing=true
-      if (this.attack.isFiring) return { firing: true, aimX, aimY };
+      // 连发中持续返回 firing=true（hold=true）
+      if (this.attack.isFiring) return { firing: true, hold: true, aimX, aimY };
       // 单发（firedOnce 由 touchend/mouseup 置位，返回一次后重置）
       if (this.attack.firedOnce) {
         this.attack.firedOnce = false;
-        return { firing: true, aimX, aimY };
+        return { firing: true, hold: false, aimX, aimY };
       }
-      return { firing: false, aimX, aimY };
+      return { firing: false, hold: false, aimX, aimY };
     }
 
     // 移动端触控攻击
@@ -375,11 +376,11 @@ export class InputManager {
       const dx = this.attack.startX - playerScreen.x;
       const dy = this.attack.startY - playerScreen.y;
       const len = Math.hypot(dx, dy);
-      if (len < 4) return { firing: false, aimX: 1, aimY: 0 }; // 触点太近，默认朝右
+      if (len < 4) return { firing: false, hold: false, aimX: 1, aimY: 0 }; // 触点太近，默认朝右
       const aimX = dx / len;
       const aimY = dy / len;
-      if (this.attack.isFiring) return { firing: true, aimX, aimY };
-      return { firing: false, aimX, aimY };
+      if (this.attack.isFiring) return { firing: true, hold: true, aimX, aimY };
+      return { firing: false, hold: false, aimX, aimY };
     }
 
     // firedOnce 残留（mouseup/touchend 后 attack.active=false 但 firedOnce=true）
@@ -390,7 +391,7 @@ export class InputManager {
       const len = Math.hypot(dx, dy);
       const aimX = len > 4 ? dx / len : 1;
       const aimY = len > 4 ? dy / len : 0;
-      return { firing: true, aimX, aimY };
+      return { firing: true, hold: false, aimX, aimY };
     }
 
     return null;

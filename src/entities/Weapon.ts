@@ -24,6 +24,8 @@ export abstract class Weapon {
   protected cooldownTimer = 0;
   /** 手动武器需要瞄准输入才开火 */
   public readonly manual: boolean;
+  /** 单击预输入：冷却未就绪时缓存的一发（含开火方向），冷却到了立即补射 */
+  private bufferedAim: AimDir = null;
 
   constructor(config: WeaponConfig, manual = false) {
     this.config = config;
@@ -31,25 +33,40 @@ export abstract class Weapon {
   }
 
   /**
-   * @param fireNow 单击补枪：为 true 时忽略冷却强制开火一次（由 consumeClickShot 驱动），
-   *                仅对 manual 武器生效；开火成功后照常重置冷却。
+   * @param tapShot 单击预输入：为 true 时登记一发待射（含方向）。
+   *                冷却就绪 → 当帧立即开火；冷却未就绪 → 排队至冷却结束后补射（最多缓存 1 发）。
+   *                无论哪种情况都重置冷却——**绝不绕过冷却**，杜绝长按/连点疯狂输出。
+   *                长按连射不走此参数：由 aimDir 持续存在驱动，严格按冷却节拍开火。
    */
-  public update(dt: number, player: Player, enemies: Enemy[], aimDir: AimDir = null, fireNow = false): void {
+  public update(dt: number, player: Player, enemies: Enemy[], aimDir: AimDir = null, tapShot = false): void {
     // A1：冷却常时走表——先减 dt，再判 manual 早退。
     // 否则无输入时整个 return，cooldownTimer 冻结，手感上"按了也放不出炮"。
     this.cooldownTimer -= dt;
-    // 手动武器：没有瞄准输入就不开火（A2 例外：fireNow 强制开火时跳过此早退）
-    if (this.manual && !aimDir && !fireNow) return;
-    if (fireNow || this.cooldownTimer <= 0) {
-      const fired = this.fire(player, enemies, aimDir);
+
+    // 单击预输入：登记一发待射（覆盖旧缓存，最多 1 发）
+    if (tapShot && aimDir) this.bufferedAim = aimDir;
+
+    // 手动武器：既无瞄准输入又无预输入缓存 → 不开火（冷却继续走表）
+    if (this.manual && !aimDir && !this.bufferedAim) return;
+
+    // 开火门槛只看冷却——长按=冷却节拍连射，单击=就绪即发/未就绪排队
+    if (this.cooldownTimer <= 0) {
+      // 自动武器恒可开火；手动武器需要瞄准输入或预输入缓存
+      const wantFire = !this.manual || aimDir !== null || this.bufferedAim !== null;
+      if (!wantFire) return;
+      // 开火方向：优先当前瞄准，其次预输入缓存
+      const fireAim = aimDir ?? this.bufferedAim;
+      const fired = this.fire(player, enemies, fireAim);
       if (fired) {
         this.cooldownTimer = this.config.cooldown * this.cooldownScale();
+        this.bufferedAim = null; // 预输入消费掉
       }
     }
   }
 
   protected cooldownScale(): number {
-    return Math.max(0.35, 1 - (this.level - 1) * 0.08);
+    // 攻速成长收敛：每级 -4%（原 -8% 过快），下限 0.55（原 0.35 会让满级变成无脑机关枪）
+    return Math.max(0.55, 1 - (this.level - 1) * 0.04);
   }
 
   protected abstract fire(player: Player, enemies: Enemy[], aimDir: AimDir): boolean;

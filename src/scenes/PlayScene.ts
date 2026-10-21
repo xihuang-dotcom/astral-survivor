@@ -443,7 +443,8 @@ export class PlayScene extends Scene {
     const fireAim = attack ? { x: attack.aimX, y: attack.aimY } : null;
 
     for (const w of this.weapons) {
-      w.update(dt, this.player, this.enemies, fireAim, attack?.firing === true && w.manual);
+      // 只有单击（hold=false 的一次性 firing）才登记预输入；长按由 aimDir 驱动冷却节拍连射
+      w.update(dt, this.player, this.enemies, fireAim, attack?.firing === true && attack?.hold === false && w.manual);
       w.updateProjectiles(dt, this.enemies, this.onEnemyHit);
     }
 
