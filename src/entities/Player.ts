@@ -25,8 +25,8 @@ export class Player {
   public grazeEnergy = 0;
   /** 擦弹能量满额阈值 */
   public grazeEnergyMax = 100;
-  /** 擦弹判定半径：子弹与玩家距离小于该值且未命中时计一次擦弹（加宽至 52px，判定带 30px） */
-  public grazeRadius = 52;
+  /** 擦弹判定半径：子弹与玩家距离小于该值且未命中时计一次擦弹（52→44，枫岚：角色/擦弹圈/法球整体调小） */
+  public grazeRadius = 44;
   /** 擦弹连击计数（3 秒窗口内再次擦弹则续期，受伤断连） */
   public grazeCombo = 0;
   /** 连击窗口倒计时（秒），归零断连 */
@@ -87,6 +87,8 @@ export class Player {
   public render(ctx: CanvasRenderingContext2D, screenX: number, screenY: number): void {
     ctx.save();
     ctx.translate(screenX, screenY);
+    // 整体缩小（枫岚：角色调小一点，视觉更清爽）
+    ctx.scale(0.85, 0.85);
 
     const bobbing = Math.sin(this.animTimer) * 2;
 

@@ -36,7 +36,7 @@ export const WEAPON_TYPES: Record<string, WeaponConfig> = {
     cooldown: 0.1, // 持续存在（法球常驻，开火节拍无意义）
     projectileSpeed: 3.5, // 旋转角速度 (rad/s)
     projectileCount: 3, // 初始 3 颗法球（原 2 颗，B 方案增强常驻输出）
-    range: 75, // 旋转半径
+    range: 62, // 旋转半径（75→62，枫岚：法球整体调小）
     color: '#8be9fd',
     hitCooldown: 0.35, // 同一怪受击节拍 350ms（原硬编码值，提到配置表统一管理）
   },

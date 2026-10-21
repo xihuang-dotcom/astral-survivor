@@ -28,20 +28,21 @@ export class MagicMissile extends Weapon {
   protected fire(player: Player, _enemies: Enemy[], aimDir: AimDir): boolean {
     if (!aimDir) return false;
 
-    // 朝瞄准方向扇形发射（多少弹 = 基础数 + 升级加成）
-    const count = this.config.projectileCount + Math.floor((this.level - 1) / 2);
-    // 伤害随等级提升
-    const dmg = this.config.damage + (this.level - 1);
+    // 连发数（基础 1 + 连发强化每级 +1），伤害随伤害强化累加
+    const count = this.config.projectileCount + this.countBonus;
+    const dmg = this.config.damage + this.damageBonus;
     const baseAngle = Math.atan2(aimDir.y, aimDir.x);
 
+    // 连发=同向平行多发（垂直微错开列队），不是斜向散射——枫岚：斜着飞调方向就没意义
+    const perpX = Math.cos(baseAngle + Math.PI / 2);
+    const perpY = Math.sin(baseAngle + Math.PI / 2);
     for (let i = 0; i < count; i++) {
-      const spread = count > 1 ? (i / (count - 1) - 0.5) * 0.6 : 0;
-      const angle = baseAngle + spread;
+      const offset = (i - (count - 1) / 2) * 11;
       this.projectiles.push({
-        x: player.x,
-        y: player.y,
-        vx: Math.cos(angle) * this.config.projectileSpeed,
-        vy: Math.sin(angle) * this.config.projectileSpeed,
+        x: player.x + perpX * offset,
+        y: player.y + perpY * offset,
+        vx: Math.cos(baseAngle) * this.config.projectileSpeed,
+        vy: Math.sin(baseAngle) * this.config.projectileSpeed,
         life: 1.5,
         damage: dmg,
         radius: 6,

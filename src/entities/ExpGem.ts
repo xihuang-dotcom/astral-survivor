@@ -49,13 +49,21 @@ export class ExpGem {
     const float = Math.sin(this.animTimer * 3) * 2;
     ctx.save();
     ctx.translate(screenX, screenY + float);
-    // 菱形宝石
+    // 白色外发光——与怪物体拉开明度差（枫岚：拾取物别和怪物混淆）
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.25)';
+    ctx.fill();
+    // 菱形宝石（白描边，边缘清晰）
     ctx.rotate(Math.PI / 4);
     ctx.fillStyle = '#34d399';
     ctx.fillRect(-5, -5, 10, 10);
-    ctx.strokeStyle = '#a7f3d0';
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
     ctx.strokeRect(-5, -5, 10, 10);
+    // 高光点
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect(-3, -3, 3, 3);
     ctx.restore();
   }
 }

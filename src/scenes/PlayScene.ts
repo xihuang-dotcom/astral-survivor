@@ -266,20 +266,50 @@ export class PlayScene extends Scene {
     this.upgradeClickReadyAt = performance.now() + 400;
     const pool: UpgradeOption[] = [];
 
+    // 每把武器提供 3 类独立强化（枫岚：加攻速 / 加伤害 / 连发，不要大锅烩）：
+    // ①伤害强化 ②攻速强化 ③连发强化——三选一时各有取舍，build 决策才有意义
     for (const w of this.weapons) {
-      const curDmg = w.config.damage + (w.level - 1);
-      const nextDmg = w.config.damage + w.level;
-      const pct = Math.round(((nextDmg - curDmg) / curDmg) * 100);
+      const wname = w.config.name;
+
+      // ① 伤害强化：单发伤害 +2
+      const curDmg = w.config.damage + w.damageBonus;
       pool.push({
-        title: `强化: ${w.config.name} (Lv.${w.level + 1})`,
-        desc: `威力提升，冷却缩短，提升射速与范围`,
-        statLines: [
-          `伤害: ${curDmg} → ${nextDmg} (+${pct}%)`,
-          `冷却: ${w.config.cooldown}s → ${Math.max(0.2, w.config.cooldown * Math.max(0, 1 - w.level * 0.08)).toFixed(2)}s`,
-        ],
+        title: `⚔️ 伤害强化: ${wname}`,
+        desc: '单发伤害提升，打高血怪更有感',
+        statLines: [`伤害: ${curDmg.toFixed(1)} → ${(curDmg + 2).toFixed(1)} (+2)`],
         apply: () => {
+          w.damageBonus += 2;
           w.level += 1;
-          this.damageTexts.add(this.player.x, this.player.y - 25, `${w.config.name} 进阶!`, w.config.color);
+          this.damageTexts.add(this.player.x, this.player.y - 25, `${wname} 伤害提升!`, w.config.color);
+        },
+      });
+
+      // ② 攻速强化：冷却 ×0.88（约 -12%）
+      const curCd = Math.max(Weapon.MIN_COOLDOWN, w.config.cooldown * Math.pow(0.88, w.speedBonus));
+      const nextCd = Math.max(Weapon.MIN_COOLDOWN, w.config.cooldown * Math.pow(0.88, w.speedBonus + 1));
+      pool.push({
+        title: `⚡ 攻速强化: ${wname}`,
+        desc: '攻击间隔缩短，输出节拍更密',
+        statLines: [`冷却: ${curCd.toFixed(2)}s → ${nextCd.toFixed(2)}s`],
+        apply: () => {
+          w.speedBonus += 1;
+          w.level += 1;
+          this.damageTexts.add(this.player.x, this.player.y - 25, `${wname} 攻速提升!`, '#8be9fd');
+        },
+      });
+
+      // ③ 连发强化：+1 发/目标（飞弹=平行多发，法球=+1 球，神雷=+1 落点）
+      const curCnt = w.config.projectileCount + w.countBonus;
+      const cntDesc =
+        w instanceof OrbitalWeapon ? '环绕法球数量 +1' : w instanceof LightningWeapon ? '雷击目标 +1' : '每次多发 1 枚平行飞弹';
+      pool.push({
+        title: `🔱 连发强化: ${wname}`,
+        desc: cntDesc,
+        statLines: [`连发数: ${curCnt} → ${curCnt + 1}`],
+        apply: () => {
+          w.countBonus += 1;
+          w.level += 1;
+          this.damageTexts.add(this.player.x, this.player.y - 25, `${wname} 连发提升!`, '#f1fa8c');
         },
       });
     }
@@ -550,11 +580,11 @@ export class PlayScene extends Scene {
           }
         }
         if (dist < hitDist) {
-          this.player.hp -= e.config.damage;
+          this.player.hp -= e.contactDamage;
           // 受伤断连
           this.player.grazeCombo = 0;
           this.player.grazeComboTimer = 0;
-          this.damageTexts.add(this.player.x, this.player.y, `-${e.config.damage}`, '#ff5555');
+          this.damageTexts.add(this.player.x, this.player.y, `-${e.contactDamage}`, '#ff5555');
           this.particles.emitBurst(this.player.x, this.player.y, '#ff5555', 10, 140);
           this.game.camera.shake(0.25);
           this.damageFlashTime = 0.25;
@@ -569,7 +599,7 @@ export class PlayScene extends Scene {
       const e = this.enemies[i];
       if (!e.dead) continue;
 
-      this.gems.push(new ExpGem(e.x, e.y, e.config.expDrop));
+      this.gems.push(new ExpGem(e.x, e.y, e.expReward));
       if (e.config.isBoss) {
         for (let c = 0; c < 8; c++) {
           this.coins.push(new GoldCoin(e.x + (Math.random() - 0.5) * 40, e.y + (Math.random() - 0.5) * 40, 20));
@@ -812,23 +842,31 @@ export class PlayScene extends Scene {
 
   private renderHUD(ctx: CanvasRenderingContext2D): void {
     ctx.save();
+    const W = platform.screenWidth();
     const minutes = Math.floor(this.gameTime / 60).toString().padStart(2, '0');
     const seconds = Math.floor(this.gameTime % 60).toString().padStart(2, '0');
-    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(`${minutes}:${seconds}`, platform.screenWidth() / 2, 34);
-    ctx.font = '12px sans-serif'; ctx.fillStyle = '#8be9fd';
-    ctx.fillText(this.currentStageConfig.name, platform.screenWidth() / 2, 52);
 
-    // ===== 玩家大血条（左上角，180×16）=====
-    const hpBarW = 180;
-    const hpBarH = 16;
+    // —— 行1（y=30）：计时居中；收益/击杀右上（暂停键 12~52 让开左侧）——
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`${minutes}:${seconds}`, W / 2, 30);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f1fa8c'; ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(`💰 ${this.goldGained}`, W - 14, 22);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.font = '11px sans-serif';
+    ctx.fillText(`击杀 ${this.killCount}`, W - 14, 40);
+
+    // —— 行2（y=54）：关卡名居中独占一行（不再与 Lv/星辰 同行，根治重叠）——
+    ctx.font = '11px sans-serif'; ctx.fillStyle = '#8be9fd'; ctx.textAlign = 'center';
+    ctx.fillText(this.currentStageConfig.name, W / 2, 54);
+
+    // —— 行3（y=66）：大血条（宽度自适应，右侧留出 Lv 空间）——
+    const hpBarW = Math.min(220, W * 0.52);
+    const hpBarH = 14;
     const hpBarX = 16;
-    const hpBarY = 60;
+    const hpBarY = 66;
     const hpRatio = Math.max(0, Math.min(1, this.player.hp / this.player.maxHp));
-    // 底框
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(hpBarX - 1, hpBarY - 1, hpBarW + 2, hpBarH + 2);
-    // 血条填充（低血量红光脉冲）
     const isLowHp = hpRatio < 0.3;
     const pulse = isLowHp ? 0.6 + Math.sin(this.gameTime * 8) * 0.4 : 1;
     const hpGrad = ctx.createLinearGradient(hpBarX, hpBarY, hpBarX, hpBarY + hpBarH);
@@ -841,38 +879,36 @@ export class PlayScene extends Scene {
     }
     ctx.fillStyle = hpGrad;
     ctx.fillRect(hpBarX, hpBarY, hpBarW * hpRatio, hpBarH);
-    // 边框
     ctx.strokeStyle = isLowHp ? `rgba(255, 60, 60, ${pulse})` : 'rgba(255,255,255,0.25)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(hpBarX - 1, hpBarY - 1, hpBarW + 2, hpBarH + 2);
-    // HP 文字
-    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(`${Math.ceil(this.player.hp)} / ${this.player.maxHp}`, hpBarX + hpBarW / 2, hpBarY + 12);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`${Math.ceil(this.player.hp)}/${this.player.maxHp}`, hpBarX + hpBarW / 2, hpBarY + 10);
 
-    const expBarWidth = Math.min(480, platform.screenWidth() * 0.75);
-    const expBarHeight = 8;
-    const expBarX = (platform.screenWidth() - expBarWidth) / 2;
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(expBarX, 58, expBarWidth, expBarHeight);
-    ctx.fillStyle = '#50fa7b';
-    ctx.fillRect(expBarX, 58, expBarWidth * Math.min(1, this.player.exp / this.player.nextLevelExp), expBarHeight);
-
+    // Lv 标签（血条右侧同行，不压暂停键）
     ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#f8f8f2';
-    ctx.fillText(`Lv.${this.player.level}`, expBarX, 52);
+    ctx.fillText(`Lv.${this.player.level}`, hpBarX + hpBarW + 12, hpBarY + 11);
 
-    // 擦弹能量条（Lv 文字右侧：180px 金色渐变 + 星标，满额金色闪动）
-    // F-2 能量条正名：加粗 + "星辰能量"文字，玩家随时知道这条是什么
-    const grazeBarW = 180;
-    const grazeBarH = 10;
-    const grazeBarX = expBarX + 60;
-    const grazeBarY = 44;
+    // —— 行4（y=90）：经验条（Lv 右侧起，宽度自适应）——
+    const expBarX = hpBarX;
+    const expBarY = 90;
+    const expBarW = Math.min(300, W * 0.62);
+    const expBarH = 7;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(expBarX, expBarY, expBarW, expBarH);
+    ctx.fillStyle = '#50fa7b';
+    ctx.fillRect(expBarX, expBarY, expBarW * Math.min(1, this.player.exp / this.player.nextLevelExp), expBarH);
+
+    // —— 行5（y=106）：星辰能量条（独占一行，标签左、连击右）——
+    const grazeBarX = expBarX + 48;
+    const grazeBarY = 106;
+    const grazeBarW = Math.min(180, W * 0.42);
+    const grazeBarH = 9;
     const grazeRatio = Math.max(0, Math.min(1, this.player.grazeEnergy / this.player.grazeEnergyMax));
-    // 星星图标 + 名称
     ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd700';
-    ctx.fillText('⭐ 星辰', grazeBarX - 48, grazeBarY + 8);
+    ctx.fillText('⭐ 星辰', expBarX, grazeBarY + 8);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
     ctx.fillRect(grazeBarX, grazeBarY, grazeBarW, grazeBarH);
     if (grazeRatio > 0) {
-      // 满额时金色闪动（能量到达阈值当帧即爆发清零，闪动仅在阈值停留时可见）
       const flash = grazeRatio >= 1 ? 0.55 + Math.sin(this.gameTime * 12) * 0.45 : 1;
       const grad = ctx.createLinearGradient(grazeBarX, grazeBarY, grazeBarX + grazeBarW, grazeBarY);
       grad.addColorStop(0, `rgba(255, 184, 0, ${flash})`);
@@ -880,7 +916,7 @@ export class PlayScene extends Scene {
       ctx.fillStyle = grad;
       ctx.fillRect(grazeBarX, grazeBarY, grazeBarW * grazeRatio, grazeBarH);
     }
-    // F-3 连击显示：能量条尾部"擦弹 ×N"，3 秒无擦弹转灰消失
+    // F-3 连击显示：能量条尾部"擦弹 ×N"
     if (this.player.grazeCombo >= 2) {
       const comboAlpha = Math.min(1, this.player.grazeComboTimer / 1.0);
       const comboColor = this.player.grazeComboTimer > 1 ? '#ffd700' : '#aaaaaa';
@@ -890,10 +926,6 @@ export class PlayScene extends Scene {
       ctx.fillText(`擦弹 ×${this.player.grazeCombo}`, grazeBarX + grazeBarW + 8, grazeBarY + 8);
       ctx.globalAlpha = 1;
     }
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#f1fa8c'; ctx.fillText(`💰 收益: ${this.goldGained}`, platform.screenWidth() - 16, 26);
-    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillText(`击杀: ${this.killCount}`, platform.screenWidth() - 16, 44);
     ctx.restore();
   }
 
@@ -907,17 +939,25 @@ export class PlayScene extends Scene {
     // 淡入淡出（首尾 0.3s）
     const alpha = Math.min(1, this.hintTimer / 0.3);
     ctx.globalAlpha = alpha;
-    const y = 110;
-    ctx.font = 'bold 15px sans-serif';
+    const y = 132; // 下移避开新 HUD 行5（y≈106~115）
+    // 自适应字号：先按 15px 量宽，超出屏宽 88% 则逐级缩到 11px（根治截图 2 文字切边）
+    let fontPx = 15;
+    const maxTextW = platform.screenWidth() * 0.88 - 24;
+    ctx.font = `bold ${fontPx}px sans-serif`;
+    while (ctx.measureText(this.hintText).width > maxTextW && fontPx > 11) {
+      fontPx -= 1;
+      ctx.font = `bold ${fontPx}px sans-serif`;
+    }
     ctx.textAlign = 'center';
-    const w = Math.min(platform.screenWidth() * 0.9, ctx.measureText(this.hintText).width + 48);
+    const w = Math.min(platform.screenWidth() * 0.88, ctx.measureText(this.hintText).width + 28);
     const x = (platform.screenWidth() - w) / 2;
+    const h = fontPx + 18;
     // 半透明底条
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.fillRect(x, y - 20, w, 32);
+    ctx.fillRect(x, y - h + 6, w, h);
     ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(x, y - 20, w, 32);
+    ctx.strokeRect(x, y - h + 6, w, h);
     // 文字
     ctx.fillStyle = '#ffe9a3';
     ctx.fillText(this.hintText, platform.screenWidth() / 2, y);

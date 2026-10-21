@@ -25,8 +25,8 @@ export class LightningWeapon extends Weapon {
     const aliveEnemies = enemies.filter((e) => !e.dead);
     if (aliveEnemies.length === 0) return false;
 
-    // 随机选取 1~2 个敌人（N5：Fisher-Yates 无偏洗牌）
-    const strikeCount = Math.min(aliveEnemies.length, 1 + Math.floor((this.level - 1) / 2));
+    // 随机选取敌人（连发强化 +1 目标，N5：Fisher-Yates 无偏洗牌）
+    const strikeCount = Math.min(aliveEnemies.length, 1 + this.countBonus);
     const shuffled = [...aliveEnemies];
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -54,8 +54,8 @@ export class LightningWeapon extends Weapon {
       const bolt = this.activeBolts[i];
       // 刚触发的一帧造成伤害
       if (bolt.life === bolt.maxLife) {
-        const aoeRadius = 55 + this.level * 5;
-        const dmg = this.config.damage + (this.level - 1) * 3;
+        const aoeRadius = 55 + this.speedBonus * 4;
+        const dmg = this.config.damage + this.damageBonus;
         for (const e of enemies) {
           if (e.dead) continue;
           const d = Math.hypot(e.x - bolt.targetX, e.y - bolt.targetY);

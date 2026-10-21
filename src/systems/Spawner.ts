@@ -41,7 +41,7 @@ export class Spawner {
     const spawnAfter = stage.spawnAfter ?? stage.targetTime ?? bossCfg.spawnAfter;
     if (!this.bossSpawned && gameTime >= spawnAfter) {
       this.bossSpawned = true;
-      const boss = this.spawnOne(bossCfg, centerX, centerY, viewRadius * 0.9);
+      const boss = this.spawnOne(bossCfg, centerX, centerY, viewRadius * 0.9, gameTime);
       out.push(boss);
       onBossSpawn?.(bossCfg.name);
     }
@@ -72,17 +72,28 @@ export class Spawner {
     const want = 1 + Math.floor(gameTime / 45);
     const count = Math.min(want, Spawner.MAX_ALIVE - out.length);
     for (let i = 0; i < count; i++) {
-      out.push(this.spawnOne(chosen, centerX, centerY, viewRadius));
+      out.push(this.spawnOne(chosen, centerX, centerY, viewRadius, gameTime));
     }
   }
 
-  private spawnOne(config: EnemyConfig, cx: number, cy: number, viewRadius: number): Enemy {
+  private spawnOne(config: EnemyConfig, cx: number, cy: number, viewRadius: number, gameTime = 0): Enemy {
     const angle = Math.random() * Math.PI * 2;
     const dist = viewRadius + 50 + Math.random() * 80;
     const x = cx + Math.cos(angle) * dist;
     const y = cy + Math.sin(angle) * dist;
     const enemy = this.enemyPool.acquire();
-    enemy.reset(config, x, y);
+    // 血量档位滚动：随游戏时间提升高 tier 概率（Boss 不走此路径，reset 内强制 tier=0）
+    // 0~40s 只有 T0；40~100s 出 T1（8~18%）；100s 后 T1 达 22%、T2 5~12%
+    let tier = 0;
+    const t = gameTime;
+    const r = Math.random();
+    if (t > 40) {
+      const p1 = Math.min(0.22, 0.08 + (t - 40) / 600);
+      const p2 = t > 100 ? Math.min(0.12, 0.05 + (t - 100) / 1200) : 0;
+      if (r < p2) tier = 2;
+      else if (r < p2 + p1) tier = 1;
+    }
+    enemy.reset(config, x, y, tier);
     return enemy;
   }
 

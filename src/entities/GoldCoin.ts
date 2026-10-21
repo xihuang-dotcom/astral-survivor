@@ -50,14 +50,21 @@ export class GoldCoin {
     ctx.fillStyle = 'rgba(241, 250, 140, 0.3)';
     ctx.fill();
 
-    // 硬币本体
+    // 硬币本体（白描边与怪物体区分）
     ctx.beginPath();
     ctx.ellipse(0, 0, Math.max(1, Math.abs(scaleX) * 7), 7, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#f1fa8c';
     ctx.fill();
-    ctx.strokeStyle = '#e2b342';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
     ctx.stroke();
+    // 币面星纹（一眼识别是钱，不是怪）
+    ctx.fillStyle = '#e2b342';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★', 0, 1);
+    ctx.textBaseline = 'alphabetic';
 
     ctx.restore();
   }

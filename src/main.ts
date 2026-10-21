@@ -9,6 +9,7 @@ import { BootScene } from './scenes/BootScene.js';
 import { NoticeScene } from './scenes/NoticeScene.js';
 import { MenuScene } from './scenes/MenuScene.js';
 import { PlayScene } from './scenes/PlayScene.js';
+import { GuideScene } from './scenes/GuideScene.js';
 import { GameConfig } from './config/GameConfig.js';
 
 const config = GameConfig.getInstance();
@@ -19,6 +20,7 @@ game.scene.register('boot', BootScene);
 game.scene.register('notice', NoticeScene);
 game.scene.register('menu', MenuScene);
 game.scene.register('play', PlayScene);
+game.scene.register('guide', GuideScene);
 
 // 启动流程：boot（加载）→ notice（健康游戏忠告，运营规范 2.6.2 强制）→ menu → play
 game.scene.start('boot');

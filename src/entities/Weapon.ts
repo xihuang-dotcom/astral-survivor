@@ -21,6 +21,12 @@ export type AimDir = InputVector | null;
 export abstract class Weapon {
   public readonly config: WeaponConfig;
   public level = 1;
+  /** 伤害强化累计（每次【伤害强化】+N，独立于攻速/连发） */
+  public damageBonus = 0;
+  /** 连发强化累计（每次【连发强化】+1 发，独立于伤害/攻速） */
+  public countBonus = 0;
+  /** 攻速强化累计（每次【攻速强化】+1，每级冷却 ×0.88） */
+  public speedBonus = 0;
   protected cooldownTimer = 0;
   /** 手动武器需要瞄准输入才开火 */
   public readonly manual: boolean;
@@ -69,9 +75,9 @@ export abstract class Weapon {
   public static readonly MIN_COOLDOWN = 0.2;
 
   protected cooldownScale(): number {
-    // 方案一：局内升级加攻速。每级 -8%（枫岚："攻速升级后加的多一些"），实际下限由 MIN_COOLDOWN 绝对值兜底（0.2s）。
-    // 将来方案三演进：天赋树加的是初档基础值，此成长曲线不动。
-    return Math.max(0, 1 - (this.level - 1) * 0.08);
+    // 攻速只由【攻速强化】驱动（每级 ×0.88），下限由 MIN_COOLDOWN 绝对值兜底。
+    // 升级选项已拆分为 伤害/攻速/连发 三类独立强化（枫岚：不要捆绑大锅烩）。
+    return Math.max(0, Math.pow(0.88, this.speedBonus));
   }
 
   protected abstract fire(player: Player, enemies: Enemy[], aimDir: AimDir): boolean;

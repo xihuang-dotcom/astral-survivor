@@ -44,10 +44,10 @@ export class OrbitalWeapon extends Weapon {
   ): void {
     if (!this.playerRef) return;
 
-    const count = this.config.projectileCount + Math.floor((this.level - 1) / 2);
-    const radius = this.config.range + (this.level - 1) * 6;
+    const count = this.config.projectileCount + this.countBonus;
+    const radius = this.config.range + this.speedBonus * 4;
     const hitCd = this.config.hitCooldown ?? 0.35;
-    const sphereRadius = 8;
+    const sphereRadius = 6; // 8→6（枫岚：法球整体调小）
     const px = this.playerRef.x;
     const py = this.playerRef.y;
 
@@ -70,7 +70,7 @@ export class OrbitalWeapon extends Weapon {
         if (d < e.config.radius + sphereRadius) {
           if (!this.hitCooldowns.has(e.id)) {
             this.hitCooldowns.set(e.id, { remain: hitCd });
-            const dmg = this.config.damage + Math.floor(this.level * 0.8);
+            const dmg = this.config.damage + this.damageBonus;
             onHit(e, dmg, sphereX, sphereY);
           }
         }
@@ -81,9 +81,9 @@ export class OrbitalWeapon extends Weapon {
   public renderProjectiles(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
     if (!this.playerRef) return;
 
-    const count = this.config.projectileCount + Math.floor((this.level - 1) / 2);
-    const radius = this.config.range + (this.level - 1) * 6;
-    const sphereRadius = 8;
+    const count = this.config.projectileCount + this.countBonus;
+    const radius = this.config.range + this.speedBonus * 4;
+    const sphereRadius = 6; // 8→6（枫岚：法球整体调小）
     const px = this.playerRef.x;
     const py = this.playerRef.y;
 

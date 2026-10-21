@@ -26,15 +26,23 @@ export class MenuScene extends Scene {
     const saveMgr = SaveManager.getInstance();
     const save = saveMgr.data;
 
-    // 顶部导航栏切换
-    const tabY = 60, tabWidth = 90, tabStartX = platform.screenWidth() / 2 - 145;
+    // 顶部导航栏切换（第 4 个"指南"直接跳 GuideScene）
+    // 4 按钮统一缩窄（74px），窄屏不溢出
+    const tabY = 60, tabWidth = 74, tabGap = 8;
+    const tabStartX = platform.screenWidth() / 2 - (4 * tabWidth + 3 * tabGap) / 2;
     const tabs: Tab[] = ['battle', 'shop', 'skins'];
     for (let i = 0; i < tabs.length; i++) {
-      const tx = tabStartX + i * (tabWidth + 10);
+      const tx = tabStartX + i * (tabWidth + tabGap);
       if (cx >= tx && cx <= tx + tabWidth && cy >= tabY && cy <= tabY + 36) {
         this.currentTab = tabs[i];
         return;
       }
+    }
+    // 指南按钮（第 4 格）
+    const gx = tabStartX + 3 * (tabWidth + tabGap);
+    if (cx >= gx && cx <= gx + tabWidth && cy >= tabY && cy <= tabY + 36) {
+      this.game.scene.start('guide');
+      return;
     }
 
     // 1. 出击页：选关卡 + 开始战斗
@@ -46,12 +54,16 @@ export class MenuScene extends Scene {
         this.game.scene.start('play');
         return;
       }
-      const cW = 160, cH = 90;
-      const startX = (platform.screenWidth() - (STAGES.length * (cW + 16) - 16)) / 2;
-      const cardY = 175;
+      const cW = 150, cH = 84, cols = 3;
+      const gap = 12;
+      const gridW = cols * cW + (cols - 1) * gap;
+      const startX = (platform.screenWidth() - gridW) / 2;
+      const startY = 175;
       STAGES.forEach((stage, idx) => {
-        const rx = startX + idx * (cW + 16);
-        if (cx >= rx && cx <= rx + cW && cy >= cardY && cy <= cardY + cH && stage.id <= save.unlockedStages) {
+        const col = idx % cols, row = Math.floor(idx / cols);
+        const rx = startX + col * (cW + gap);
+        const ry = startY + row * (cH + gap);
+        if (cx >= rx && cx <= rx + cW && cy >= ry && cy <= ry + cH && stage.id <= save.unlockedStages) {
           this.selectedStage = stage.id;
         }
       });
@@ -107,11 +119,15 @@ export class MenuScene extends Scene {
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 22px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('🌌 星界幸存者 Star Realm Survivors', 20, 38);
+    // 标题两行拆分（原单行中英混排在窄屏溢出并压住金币，见截图 1）
+    ctx.fillText('星界幸存者', 20, 32);
+    ctx.font = '11px sans-serif';
+    ctx.fillStyle = '#9ca3af';
+    ctx.fillText('Star Realm Survivors', 20, 50);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#f1fa8c';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.fillText(`💰 金币: ${save.gold}`, platform.screenWidth() - 20, 38);
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(`💰 ${save.gold}`, platform.screenWidth() - 16, 34);
 
     this.renderTabs(ctx);
     if (this.currentTab === 'battle') this.renderBattleTab(ctx);
@@ -120,14 +136,15 @@ export class MenuScene extends Scene {
   }
 
   private renderTabs(ctx: CanvasRenderingContext2D): void {
-    const tabY = 60, tw = 90, sx0 = platform.screenWidth() / 2 - 145;
+    const tabY = 60, tw = 74, gap = 8;
+    const sx0 = platform.screenWidth() / 2 - (4 * tw + 3 * gap) / 2;
     const tabs = [
       { key: 'battle', label: '出击' },
       { key: 'shop', label: '天赋' },
       { key: 'skins', label: '衣橱' },
     ] as const;
     tabs.forEach((tab, i) => {
-      const tx = sx0 + i * (tw + 10);
+      const tx = sx0 + i * (tw + gap);
       const active = this.currentTab === tab.key;
       ctx.fillStyle = active ? '#bd93f9' : '#282a36';
       ctx.fillRect(tx, tabY, tw, 34);
@@ -139,6 +156,18 @@ export class MenuScene extends Scene {
       ctx.textAlign = 'center';
       ctx.fillText(tab.label, tx + tw / 2, tabY + 22);
     });
+    // 第 4 格：指南入口
+    const gx = sx0 + 3 * (tw + gap);
+    ctx.fillStyle = '#282a36';
+    ctx.fillRect(gx, tabY, tw, 34);
+    ctx.strokeStyle = '#6272a4';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(gx, tabY, tw, 34);
+    ctx.fillStyle = '#8be9fd';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('指南', gx + tw / 2, tabY + 22);
+    ctx.textAlign = 'left';
   }
 
   private renderBattleTab(ctx: CanvasRenderingContext2D): void {
@@ -148,25 +177,35 @@ export class MenuScene extends Scene {
     ctx.textAlign = 'center';
     ctx.fillText('—— 挑选探索区域 ——', platform.screenWidth() / 2, 140);
 
-    const cW = 160, cH = 90;
-    const startX = (platform.screenWidth() - (STAGES.length * (cW + 16) - 16)) / 2;
-    const cardY = 175;
+    const cW = 150, cH = 84, cols = 3;
+    const gap = 12;
+    const gridW = cols * cW + (cols - 1) * gap;
+    const startX = (platform.screenWidth() - gridW) / 2;
+    const startY = 175;
     STAGES.forEach((stage, idx) => {
-      const sx = startX + idx * (cW + 16);
+      const col = idx % cols, row = Math.floor(idx / cols);
+      const sx = startX + col * (cW + gap);
+      const sy = startY + row * (cH + gap);
       const unlocked = stage.id <= save.unlockedStages;
       const sel = this.selectedStage === stage.id;
       ctx.fillStyle = unlocked ? (sel ? '#44475a' : '#21222c') : '#1e1f29';
-      ctx.fillRect(sx, cardY, cW, cH);
+      ctx.fillRect(sx, sy, cW, cH);
       ctx.strokeStyle = sel ? '#50fa7b' : '#6272a4';
       ctx.lineWidth = sel ? 2.5 : 1;
-      ctx.strokeRect(sx, cardY, cW, cH);
+      ctx.strokeRect(sx, sy, cW, cH);
       ctx.fillStyle = unlocked ? '#ffffff' : '#6b7280';
-      ctx.font = 'bold 14px sans-serif';
+      ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(stage.name, sx + cW / 2, cardY + 32);
-      ctx.font = '11px sans-serif';
+      // 关卡名过长自动缩字号（防溢出卡片）
+      let nameSize = 13;
+      while (ctx.measureText(stage.name).width > cW - 12 && nameSize > 9) {
+        nameSize -= 1;
+        ctx.font = `bold ${nameSize}px sans-serif`;
+      }
+      ctx.fillText(stage.name, sx + cW / 2, sy + 30);
+      ctx.font = '10px sans-serif';
       ctx.fillStyle = unlocked ? '#8be9fd' : '#4b5563';
-      ctx.fillText(unlocked ? `首领: ${stage.bossName}` : '🔒 需通关前置关卡', sx + cW / 2, cardY + 58);
+      ctx.fillText(unlocked ? `首领: ${stage.bossName}` : '🔒 需通关前置关卡', sx + cW / 2, sy + 54);
     });
 
     const bw = 200, bh = 50;
