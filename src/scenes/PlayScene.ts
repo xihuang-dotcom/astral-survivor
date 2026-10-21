@@ -80,6 +80,8 @@ export class PlayScene extends Scene {
   /** 玩家手动暂停（P1-1）：逻辑冻结、画面保留、点击遮罩恢复 */
   private isPaused = false;
   private upgradeOptions: UpgradeOption[] = [];
+  /** 升级效果确认（枫岚要求）：选完强化后强制展示生效数值，点击【确认继续】才恢复战斗 */
+  private appliedUpgrade: { title: string; desc: string; statLines: string[] } | null = null;
   /** B1：待弹出的升级次数（一次吃多颗宝石连升多级时排队，防吞级） */
   private pendingLevelUps = 0;
   /** T 层：教学横幅文本（开局提示 / 首次擦弹 / 首次爆发） */
@@ -138,6 +140,7 @@ export class PlayScene extends Scene {
     this.claimed = false;
     this.isLevelUpPaused = false;
     this.isPaused = false;
+    this.appliedUpgrade = null;
     this.activeBoss = null;
     this.bossWarningTimer = 0;
     this.contactDamageCooldown = 0;
@@ -207,6 +210,25 @@ export class PlayScene extends Scene {
   }
 
   private handleUpgradeClick(cx: number, cy: number): void {
+    // 阶段2：效果确认——只认【确认继续】按钮，点其他处无效（强制玩家看清升级效果）
+    if (this.appliedUpgrade) {
+      const bw = 200, bh = 48;
+      const bx = (platform.screenWidth() - bw) / 2;
+      const by = platform.screenHeight() / 2 + 40;
+      if (cx >= bx && cx <= bx + bw && cy >= by && cy <= by + bh) {
+        this.appliedUpgrade = null;
+        this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
+        if (this.pendingLevelUps > 0) {
+          this.triggerLevelUp();
+        } else {
+          this.isLevelUpPaused = false;
+          this.game.input.setUiCapture(false);
+        }
+      }
+      return;
+    }
+
+    // 阶段1：选强化卡 → 应用并进入效果确认，不直接恢复战斗
     const cardWidth = Math.min(340, platform.screenWidth() * 0.88);
     const cardHeight = this.upgradeOptions.some((o) => o.statLines?.length) ? 100 : 72;
     const startY = (platform.screenHeight() - this.upgradeOptions.length * (cardHeight + 16)) / 2;
@@ -215,16 +237,15 @@ export class PlayScene extends Scene {
       const px = (platform.screenWidth() - cardWidth) / 2;
       const py = startY + i * (cardHeight + 16);
       if (cx >= px && cx <= px + cardWidth && cy >= py && cy <= py + cardHeight) {
-        this.upgradeOptions[i].apply();
-        this.isLevelUpPaused = false;
+        const opt = this.upgradeOptions[i];
+        opt.apply();
+        // 记录生效内容供确认面板展示
+        this.appliedUpgrade = {
+          title: opt.title,
+          desc: opt.desc,
+          statLines: opt.statLines ?? [],
+        };
         this.upgradeOptions = [];
-        // B1：还有排队的升级，紧接着弹下一个
-        this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
-        if (this.pendingLevelUps > 0) {
-          this.triggerLevelUp();
-        } else {
-          this.game.input.setUiCapture(false);
-        }
         return;
       }
     }
@@ -915,6 +936,46 @@ export class PlayScene extends Scene {
     ctx.save();
     ctx.fillStyle = 'rgba(15, 16, 22, 0.78)';
     ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
+
+    // 阶段2：升级效果确认——强制看清生效数值，点【确认继续】才恢复战斗
+    if (this.appliedUpgrade) {
+      const w = platform.screenWidth();
+      const cy = platform.screenHeight() / 2;
+      ctx.fillStyle = '#50fa7b'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🌟 升 级 生 效 🌟', w / 2, cy - 130);
+
+      // 效果卡片
+      const cw = Math.min(340, w * 0.88);
+      const cx = (w - cw) / 2;
+      const ch = this.appliedUpgrade.statLines.length > 0 ? 110 : 80;
+      const top = cy - 105;
+      ctx.fillStyle = '#21222c'; ctx.fillRect(cx, top, cw, ch);
+      ctx.strokeStyle = '#50fa7b'; ctx.lineWidth = 2.5; ctx.strokeRect(cx, top, cw, ch);
+      ctx.fillStyle = '#50fa7b'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(`✅ ${this.appliedUpgrade.title}`, cx + 16, top + 28);
+      ctx.fillStyle = '#f8f8f2'; ctx.font = '12px sans-serif';
+      ctx.fillText(this.appliedUpgrade.desc, cx + 16, top + 50);
+      if (this.appliedUpgrade.statLines.length > 0) {
+        ctx.fillStyle = '#8be9fd'; ctx.font = 'bold 12px monospace';
+        this.appliedUpgrade.statLines.forEach((line, j) => {
+          ctx.fillText(line, cx + 16, top + 74 + j * 17);
+        });
+      }
+
+      // 确认按钮（热区与 handleUpgradeClick 一致：y=cy+40，200×48）
+      const bw = 200, bh = 48, bx = (w - bw) / 2, by = cy + 40;
+      ctx.fillStyle = '#bd93f9'; ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('确认继续', bx + bw / 2, by + 31);
+
+      ctx.fillStyle = '#9ca3af'; ctx.font = '12px sans-serif';
+      ctx.fillText('点此按钮返回战斗', w / 2, by + bh + 24);
+      ctx.restore();
+      return;
+    }
+
+    // 阶段1：三选一强化卡
     ctx.fillStyle = '#f1fa8c'; ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('✨ 领 悟 星 辰！ ✨', platform.screenWidth() / 2, platform.screenHeight() / 2 - 165);
 
