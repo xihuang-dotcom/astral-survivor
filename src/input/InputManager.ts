@@ -594,24 +594,47 @@ export class InputManager {
 
   /**
    * 攻击方向指示器：从擦弹圈边缘发出的小箭头图标（枫岚：不要长线，刚出擦弹圈即可）。
-   * 只画箭头本体：短柄+三角头，起点 grazeR+4，尖端 grazeR+34。透明度≤0.5 避让弹幕，抬指随摇杆淡出。
+   * PC：鼠标瞄准时（attack.active 且非触屏）同样显示。
+   * 移动端：AimStick 拖动时显示，抬指淡出。
+   * 只画箭头本体：短柄+三角头，起点 grazeR+4，尖端 grazeR+34。透明度≤0.5 避让弹幕。
    */
   public renderAimIndicator(
     ctx: CanvasRenderingContext2D,
     playerScreen: { x: number; y: number },
     grazeR: number
   ): void {
-    const alpha = this.aimStickAlpha();
-    if (alpha <= 0) return;
-    const d = this.aimDir(playerScreen);
-    // 小箭头：从擦弹圈边缘伸出 30px（起点 grazeR+4 → 尖端 grazeR+34）
+    // PC 鼠标瞄准：attack.active 且 touchId === -1（鼠标）
+    const isMouseAim = this.attack.active && this.attack.touchId === -1;
+    const isTouchAim = this.aimStick.active;
+
+    let dx: number, dy: number, alpha: number;
+    if (isMouseAim) {
+      // PC：玩家 → 鼠标位置方向
+      dx = this.attack.startX - playerScreen.x;
+      dy = this.attack.startY - playerScreen.y;
+      alpha = 1; // 鼠标按住时常显
+    } else if (isTouchAim) {
+      // 移动端：AimStick 方向
+      const d = this.aimDir(playerScreen);
+      dx = d.x;
+      dy = d.y;
+      alpha = this.aimStickAlpha();
+    } else {
+      return; // 无瞄准输入，不画
+    }
+
+    const len = Math.hypot(dx, dy);
+    if (len < 4) return;
+    const nx = dx / len;
+    const ny = dy / len;
+
     const r0 = grazeR + 4;
     const r1 = grazeR + 34;
-    const ang = Math.atan2(d.y, d.x);
-    const tipX = playerScreen.x + d.x * r1;
-    const tipY = playerScreen.y + d.y * r1;
-    const baseX = playerScreen.x + d.x * r0;
-    const baseY = playerScreen.y + d.y * r0;
+    const ang = Math.atan2(ny, nx);
+    const tipX = playerScreen.x + nx * r1;
+    const tipY = playerScreen.y + ny * r1;
+    const baseX = playerScreen.x + nx * r0;
+    const baseY = playerScreen.y + ny * r0;
 
     ctx.save();
     ctx.globalAlpha = Math.min(0.5, 0.45 * alpha);
@@ -620,7 +643,7 @@ export class InputManager {
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(baseX, baseY);
-    ctx.lineTo(tipX - d.x * 8, tipY - d.y * 8);
+    ctx.lineTo(tipX - nx * 8, tipY - ny * 8);
     ctx.stroke();
     // 三角箭头
     ctx.beginPath();

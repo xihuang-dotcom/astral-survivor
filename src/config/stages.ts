@@ -27,9 +27,9 @@ export const STAGES: StageConfig[] = [
     bossName: '虚空魔女·艾莉丝',
     bossId: 'boss_witch',
     spawnAfter: 90,
-    spawnInterval: 6.0, // 体验快改：3.0 → 6.0（新手友好，6s 起步）
-    intervalFloor: 2.5,
-    maxAlive: 32,
+    spawnInterval: 8.0, // 枫岚实测仍偏难：6.0 → 8.0（进一步稀疏）
+    intervalFloor: 3.0,
+    maxAlive: 24,
   },
   {
     id: 2,

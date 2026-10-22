@@ -125,6 +125,7 @@ export class PlayScene extends Scene {
     this.currentStageConfig = STAGES.find((s) => s.id === stageId) || STAGES[0];
 
     this.player = new Player(0, 0);
+    this.player.assets = this.game.assets; // Q 版位图小人装配（主角形象 A）
     this.enemies = [];
     this.enemyBullets = [];
     this.gems = [];

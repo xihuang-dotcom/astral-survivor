@@ -8,6 +8,8 @@
 import bgStarUrl from '../assets/img/bg_star.jpg';
 import portraitHeroUrl from '../assets/img/portrait_hero.jpg';
 import portraitBattleUrl from '../assets/img/portrait_battle.jpg';
+import playerStandUrl from '../assets/img/player_stand.png';
+import playerWalkUrl from '../assets/img/player_walk.png';
 import type { AssetSpec } from '../core/AssetManager.js';
 
 export const ASSET_MANIFEST: AssetSpec[] = [
@@ -15,4 +17,7 @@ export const ASSET_MANIFEST: AssetSpec[] = [
   { key: 'bg_star', url: bgStarUrl, group: 'boot' },
   { key: 'portrait_hero', url: portraitHeroUrl, group: 'boot' },
   { key: 'portrait_battle', url: portraitBattleUrl, group: 'boot', optional: true },
+  // 主角形象 A：Q版战斗小人（色键抠图 PNG，player_stand 默认/ player_walk 移动）
+  { key: 'player_stand', url: playerStandUrl, group: 'boot' },
+  { key: 'player_walk', url: playerWalkUrl, group: 'boot', optional: true },
 ];

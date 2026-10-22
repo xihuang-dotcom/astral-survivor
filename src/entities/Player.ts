@@ -1,6 +1,7 @@
 import type { InputVector } from '../input/InputManager.js';
 import { SKINS, type SkinConfig } from '../config/skins.js';
 import { SaveManager } from '../core/SaveData.js';
+import type { AssetManager } from '../core/AssetManager.js';
 
 export class Player {
   public x = 0;
@@ -14,12 +15,18 @@ export class Player {
   public exp = 0;
   public nextLevelExp = 10;
 
+  /** 美术资产引用（PlayScene 装配），用于 Q 版位图小人渲染 */
+  public assets: AssetManager | null = null;
+
   // 皮肤配置
   public skin: SkinConfig;
 
   // 动画状态
   private facingRight = true;
   private animTimer = 0;
+  /** 当前帧移动分量（渲染层判断走/站帧切换用） */
+  private moveX = 0;
+  private moveY = 0;
 
   // 擦弹能量（弹幕擦弹积累，满能量触发星辰爆发）
   public grazeEnergy = 0;
@@ -72,6 +79,8 @@ export class Player {
     }
 
     if (moveInput.x !== 0 || moveInput.y !== 0) {
+      this.moveX = moveInput.x;
+      this.moveY = moveInput.y;
       this.x += moveInput.x * this.speed * dt;
       this.y += moveInput.y * this.speed * dt;
 
@@ -80,17 +89,19 @@ export class Player {
 
       this.animTimer += dt * 8;
     } else {
+      this.moveX = 0;
+      this.moveY = 0;
       this.animTimer += dt * 2;
     }
   }
 
   public render(ctx: CanvasRenderingContext2D, screenX: number, screenY: number): void {
+    // 主角形象 A：优先 Q 版位图小人（player_stand / player_walk），失败回退矢量
+    const img = this.assets?.get('player_stand') ?? null;
+    const walkImg = this.assets?.get('player_walk') ?? null;
+
     ctx.save();
     ctx.translate(screenX, screenY);
-    // 整体缩小（枫岚：角色调小一点，视觉更清爽）
-    ctx.scale(0.85, 0.85);
-
-    const bobbing = Math.sin(this.animTimer) * 2;
 
     // 星辰爆发无敌帧：半透明残影
     if (this.invincible) {
@@ -103,50 +114,67 @@ export class Player {
 
     // 阴影
     ctx.beginPath();
-    ctx.ellipse(0, 14, 14, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 16, 16, 7, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
     ctx.fill();
 
-    ctx.translate(0, bobbing);
+    if (img) {
+      // ---- Q 版位图渲染 ----
+      // 简单走跑交替：移动时切换 walk 帧，静止用 stand 帧
+      const isMoving = Math.abs(this.moveX) > 0.01 || Math.abs(this.moveY) > 0.01;
+      const activeImg = isMoving && walkImg ? walkImg : img;
+      const spriteH = 52; // 屏上高度（与原矢量 ~36px 视觉权重相当）
+      const ratio = activeImg.width / activeImg.height;
+      const spriteW = spriteH * ratio;
 
-    // 头发（受皮肤配置驱动）
-    ctx.beginPath();
-    ctx.arc(0, -4, 15, 0, Math.PI * 2);
-    ctx.fillStyle = this.skin.hairColor;
-    ctx.fill();
-
-    // 脸部
-    ctx.beginPath();
-    ctx.arc(this.facingRight ? 2 : -2, -2, 11, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffeedd';
-    ctx.fill();
-
-    // 眼睛
-    const eyeOffsetX = this.facingRight ? 4 : -4;
-    ctx.beginPath();
-    ctx.arc(eyeOffsetX, -2, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = this.skin.eyeColor;
-    ctx.fill();
-    // 眼中小白高光点（可爱化规范§5：r≈0.8px）
-    ctx.beginPath();
-    ctx.arc(eyeOffsetX - 0.8, -2.9, 0.8, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    ctx.fill();
-
-    // 魔法长袍
-    ctx.beginPath();
-    ctx.moveTo(-10, 8);
-    ctx.lineTo(10, 8);
-    ctx.lineTo(14, 18);
-    ctx.lineTo(-14, 18);
-    ctx.closePath();
-    ctx.fillStyle = this.skin.robeColor;
-    ctx.fill();
+      // 面向翻转（左移时水平镜像）
+      const flip = !this.facingRight;
+      ctx.save();
+      if (flip) ctx.scale(-1, 1);
+      // 轻微上下浮动（保留原果冻感）
+      const bobbing = Math.sin(this.animTimer) * 1.5;
+      ctx.drawImage(activeImg, -spriteW / 2, -spriteH / 2 + bobbing - 2, spriteW, spriteH);
+      ctx.restore();
+    } else {
+      // ---- 矢量回退（AssetManager fail-open 路径）----
+      ctx.scale(0.85, 0.85);
+      const bobbing = Math.sin(this.animTimer) * 2;
+      ctx.translate(0, bobbing);
+      // 头发
+      ctx.beginPath();
+      ctx.arc(0, -4, 15, 0, Math.PI * 2);
+      ctx.fillStyle = this.skin.hairColor;
+      ctx.fill();
+      // 脸部
+      ctx.beginPath();
+      ctx.arc(this.facingRight ? 2 : -2, -2, 11, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffeedd';
+      ctx.fill();
+      // 眼睛
+      const eyeOffsetX = this.facingRight ? 4 : -4;
+      ctx.beginPath();
+      ctx.arc(eyeOffsetX, -2, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = this.skin.eyeColor;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(eyeOffsetX - 0.8, -2.9, 0.8, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.fill();
+      // 长袍
+      ctx.beginPath();
+      ctx.moveTo(-10, 8);
+      ctx.lineTo(10, 8);
+      ctx.lineTo(14, 18);
+      ctx.lineTo(-14, 18);
+      ctx.closePath();
+      ctx.fillStyle = this.skin.robeColor;
+      ctx.fill();
+    }
 
     ctx.restore();
 
-    // 绘制血条
-    this.renderHpBar(ctx, screenX, screenY - 24);
+    // 血条
+    this.renderHpBar(ctx, screenX, screenY - 32);
   }
 
   private renderHpBar(ctx: CanvasRenderingContext2D, x: number, y: number): void {
