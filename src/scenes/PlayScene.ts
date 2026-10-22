@@ -600,11 +600,15 @@ export class PlayScene extends Scene {
       const e = this.enemies[i];
       if (!e.dead) continue;
 
-      this.gems.push(new ExpGem(e.x, e.y, e.expReward));
+      // 体验快改（用户拍板：拾取物"不飞直加"）——击杀即时入账，死亡位飘字。
+      // 不再创建 ExpGem/GoldCoin 飞行实体：飞行轨迹视觉上像怪冲撞（体验红线：拾取物和怪物混淆=返工）。
+      if (e.expReward > 0) {
+        this.player.exp += e.expReward;
+        this.damageTexts.add(e.x, e.y - 8, `+${e.expReward} EXP`, '#34d399');
+      }
+      let goldDrop = 0;
       if (e.config.isBoss) {
-        for (let c = 0; c < 8; c++) {
-          this.coins.push(new GoldCoin(e.x + (Math.random() - 0.5) * 40, e.y + (Math.random() - 0.5) * 40, 20));
-        }
+        goldDrop = 160; // 原 8×20 金币直加入账
         // M2：Boss 死与玩家死同帧时胜利优先——先到手的胜利不能被 gameOver 覆盖。
         // 结算金币由 claimed 锁单次兑现（点击结算按钮），不在此处直接 addGold，
         // 避免同一帧既算胜利又算失败的重复/丢失路径。
@@ -612,12 +616,27 @@ export class PlayScene extends Scene {
         this.gameOver = false;
         this.game.camera.shake(0.9);
       } else if (Math.random() < 0.35) {
-        this.coins.push(new GoldCoin(e.x, e.y, 5));
+        goldDrop = 5;
+      }
+      if (goldDrop > 0) {
+        this.goldGained += goldDrop;
+        this.damageTexts.add(e.x, e.y + 10, `+${goldDrop} 💰`, '#f1fa8c');
+      }
+      // 升级结算（原宝石拾取路径同款；B1 吞级队列保留，一次多级不吞）
+      while (this.player.exp >= this.player.nextLevelExp) {
+        this.player.exp -= this.player.nextLevelExp;
+        this.player.level += 1;
+        this.player.nextLevelExp = Math.floor(this.player.nextLevelExp * 1.45);
+        this.pendingLevelUps += 1;
       }
       this.particles.emitBurst(e.x, e.y, e.config.color, e.config.isBoss ? 60 : 12, 180, e.config.isBoss ? 6 : 3, 0.6);
       this.enemies.splice(i, 1);
       this.spawner.releaseEnemy(e);
       this.killCount++;
+    }
+    // 击杀入账后统一弹升级（一帧多杀时 pendingLevelUps 排队，triggerLevelUp 内部锁 isLevelUpPaused）
+    if (this.pendingLevelUps > 0 && !this.isLevelUpPaused) {
+      this.triggerLevelUp();
     }
 
     for (let i = this.gems.length - 1; i >= 0; i--) {
@@ -725,6 +744,7 @@ export class PlayScene extends Scene {
 
     this.renderHUD(ctx);
     this.renderBossBar(ctx);
+    this.renderBossEdgeArrow(ctx, camX, camY);
     this.renderHintBanner(ctx);
 
     // 星辰爆发屏幕闪白（覆盖整个画面，随时间衰减）
@@ -845,21 +865,23 @@ export class PlayScene extends Scene {
       ctx.fillRect(0, 0, W, H);
     }
 
-    // z2: 网格（有位图时透明度降至 0.5×，保坐标节奏感不抢画面）
-    const gridSize = 64;
-    ctx.save();
-    if (bg) ctx.globalAlpha = 0.5;
-    ctx.strokeStyle = this.currentStageConfig.gridColor;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = -(camX % gridSize); x < W; x += gridSize) {
-      ctx.moveTo(x, 0); ctx.lineTo(x, H);
+    // z2: 网格——仅无图回退时绘制（纯色底需要坐标感）。
+    // 体验快改：位图背景加载成功时完全跳过网格线（用户："背景还有很多线条，观感不好"）。
+    if (!bg) {
+      const gridSize = 64;
+      ctx.save();
+      ctx.strokeStyle = this.currentStageConfig.gridColor;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = -(camX % gridSize); x < W; x += gridSize) {
+        ctx.moveTo(x, 0); ctx.lineTo(x, H);
+      }
+      for (let y = -(camY % gridSize); y < H; y += gridSize) {
+        ctx.moveTo(0, y); ctx.lineTo(W, y);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
-    for (let y = -(camY % gridSize); y < H; y += gridSize) {
-      ctx.moveTo(0, y); ctx.lineTo(W, y);
-    }
-    ctx.stroke();
-    ctx.restore();
   }
 
   private renderHUD(ctx: CanvasRenderingContext2D): void {
@@ -993,6 +1015,7 @@ export class PlayScene extends Scene {
       ctx.fillStyle = `rgba(255, 85, 85, ${alpha * 0.9})`; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(this.bossWarningText, platform.screenWidth() / 2, 95);
     }
+    // 体验快改：Boss 活着即血条常显（activeBoss 每帧刷新、无进屏判定，不用等 Boss 进屏）
     if (this.activeBoss) {
       const bw = Math.min(400, platform.screenWidth() * 0.85);
       const bh = 14;
@@ -1006,6 +1029,68 @@ export class PlayScene extends Scene {
       ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(`${this.activeBoss.config.name} (${this.activeBoss.hp}/${this.activeBoss.maxHp})`, platform.screenWidth() / 2, by + 11);
     }
+    ctx.restore();
+  }
+
+  /**
+   * 体验快改：Boss 屏幕外时贴屏幕边缘画方向箭头（用户拍板：边缘箭头，不做地图——无地形幸存者定位禁改项）。
+   * 指向 Boss 世界坐标相对玩家/相机的方向；沿用 renderAimIndicator 的三角箭头+半透明风格。
+   */
+  private renderBossEdgeArrow(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
+    const boss = this.activeBoss;
+    if (!boss || boss.dead) return;
+
+    const W = platform.screenWidth();
+    const H = platform.screenHeight();
+    const sx = boss.x - camX;
+    const sy = boss.y - camY;
+
+    // 屏内（含边距）不画箭头——血条+本体已够指引
+    const inset = 28;
+    if (sx >= inset && sx <= W - inset && sy >= inset && sy <= H - inset) return;
+
+    // 相对屏幕中心（相机跟随玩家，中心≈玩家）的方向
+    const cx = W / 2;
+    const cy = H / 2;
+    const dx = sx - cx;
+    const dy = sy - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) return;
+
+    // 射线与屏幕内缩矩形求交 → 边缘锚点
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const halfW = W / 2 - inset;
+    const halfH = H / 2 - inset;
+    const tx = Math.abs(ux) > 0.0001 ? halfW / Math.abs(ux) : Infinity;
+    const ty = Math.abs(uy) > 0.0001 ? halfH / Math.abs(uy) : Infinity;
+    const t = Math.min(tx, ty);
+    const ex = cx + ux * t;
+    const ey = cy + uy * t;
+
+    const ang = Math.atan2(uy, ux);
+    const size = 15;
+
+    ctx.save();
+    // 半透明底衬——防箭头和星空背景混色（体验铁律可读性）
+    ctx.beginPath();
+    ctx.arc(ex, ey, size + 7, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fill();
+    // 三角箭头（指离屏幕指向 Boss）
+    ctx.beginPath();
+    ctx.moveTo(ex + Math.cos(ang) * size, ey + Math.sin(ang) * size);
+    ctx.lineTo(ex + Math.cos(ang - 2.45) * size, ey + Math.sin(ang - 2.45) * size);
+    ctx.lineTo(ex + Math.cos(ang + 2.45) * size, ey + Math.sin(ang + 2.45) * size);
+    ctx.closePath();
+    ctx.fillStyle = '#f97362';
+    ctx.fill();
+    // 白描边圆头——与 renderAimIndicator 同风格，边缘清晰
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
     ctx.restore();
   }
 

@@ -9,7 +9,7 @@ export interface StageConfig {
   bossId: string;
   /** Boss 登场秒数（= targetTime；独立字段方便以后做"提前预警/延后狂暴"变体） */
   spawnAfter: number;
-  /** 刷怪基础间隔（秒）——分关配置（枫岚：第一关3s，别一上来就难；整体放缓，怪少而耐打） */
+  /** 刷怪基础间隔（秒）——分关配置；体验快改：6s 起步逐关递减（用户拍板）。局内 Spawner 仍有 gameTime/100 时间递减=速度递增 */
   spawnInterval: number;
 }
 
@@ -23,7 +23,7 @@ export const STAGES: StageConfig[] = [
     bossName: '虚空魔女·艾莉丝',
     bossId: 'boss_witch',
     spawnAfter: 90,
-    spawnInterval: 3.0, // 枫岚：第一关怪密度 3s，新手友好
+    spawnInterval: 6.0, // 体验快改：3.0 → 6.0（新手友好，6s 起步）
   },
   {
     id: 2,
@@ -34,7 +34,7 @@ export const STAGES: StageConfig[] = [
     bossName: '炽炎狂暴领主',
     bossId: 'boss_inferno',
     spawnAfter: 120,
-    spawnInterval: 1.8, // 枫岚三轮实测"怪物太多"：1.1 → 1.8（配合血量分档 T1/T2 提升单怪质量）
+    spawnInterval: 5.0, // 体验快改：1.8 → 5.0（时间递减=速度递增由 Spawner 局内处理）
   },
   {
     id: 3,
@@ -45,7 +45,7 @@ export const STAGES: StageConfig[] = [
     bossName: '荆棘之王·蔓森',
     bossId: 'boss_thorn',
     spawnAfter: 150,
-    spawnInterval: 1.7,
+    spawnInterval: 4.2, // 体验快改：1.7 → 4.2
   },
   {
     id: 4,
@@ -56,7 +56,7 @@ export const STAGES: StageConfig[] = [
     bossName: '极寒霜龙',
     bossId: 'boss_frost',
     spawnAfter: 180,
-    spawnInterval: 1.6,
+    spawnInterval: 3.6, // 体验快改：1.6 → 3.6
   },
   {
     id: 5,
@@ -67,7 +67,7 @@ export const STAGES: StageConfig[] = [
     bossName: '雷霆泰坦',
     bossId: 'boss_titan',
     spawnAfter: 210,
-    spawnInterval: 1.5,
+    spawnInterval: 3.0, // 体验快改：1.5 → 3.0
   },
   {
     id: 6,
@@ -78,6 +78,6 @@ export const STAGES: StageConfig[] = [
     bossName: '虚空领主·终焉',
     bossId: 'boss_void',
     spawnAfter: 240,
-    spawnInterval: 1.4,
+    spawnInterval: 2.5, // 体验快改：1.4 → 2.5
   },
 ];
