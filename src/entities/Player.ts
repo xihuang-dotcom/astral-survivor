@@ -127,6 +127,11 @@ export class Player {
     ctx.arc(eyeOffsetX, -2, 2.5, 0, Math.PI * 2);
     ctx.fillStyle = this.skin.eyeColor;
     ctx.fill();
+    // 眼中小白高光点（可爱化规范§5：r≈0.8px）
+    ctx.beginPath();
+    ctx.arc(eyeOffsetX - 0.8, -2.9, 0.8, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fill();
 
     // 魔法长袍
     ctx.beginPath();

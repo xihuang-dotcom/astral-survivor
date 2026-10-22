@@ -55,8 +55,8 @@ export class GoldCoin {
     ctx.ellipse(0, 0, Math.max(1, Math.abs(scaleX) * 7), 7, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#f1fa8c';
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
     // 币面星纹（一眼识别是钱，不是怪）
     ctx.fillStyle = '#e2b342';

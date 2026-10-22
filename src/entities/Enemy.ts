@@ -231,87 +231,82 @@ export class Enemy {
     return false;
   }
 
+  /* ============================================================
+   * 渲染（果冻软糖 Q 萌风 · 规范：星界幸存者-怪物可爱化视觉规范）
+   * 只动"画皮"：半径/碰撞/hitFlash/血条/预警圈/数值逻辑全部不动
+   * ========================================================== */
+
   public render(ctx: CanvasRenderingContext2D, screenX: number, screenY: number): void {
-    const { radius, color, eyeColor, behavior, id } = this.config;
+    const { radius: r, color, eyeColor, behavior, id } = this.config;
+    const t = platform.now() / 1000 + this.id * 0.61;
 
     ctx.save();
     ctx.translate(screenX, screenY);
 
-    // 阴影
+    // 脚下阴影（浅一档 rgba(0,0,0,0.22)）
     ctx.beginPath();
-    ctx.ellipse(0, radius * 0.85, radius * 0.8, radius * 0.35, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.ellipse(0, r * 0.85, r * 0.8, r * 0.35, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.fill();
 
-    const bodyFill = this.hitFlash > 0 ? '#ffffff' : this.tier === 2 ? this.darken(color, 0.75) : color;
-
-    // —— 主体形态：按怪种区分剪影（细菌/蝠翼/岩块/梭形/胶囊）——
-    if (id === 'slime') {
-      this.drawBacterium(ctx, radius, bodyFill, eyeColor);
-    } else if (id === 'bat') {
-      this.drawBat(ctx, radius, bodyFill, eyeColor);
-    } else if (id === 'golem') {
-      this.drawGolem(ctx, radius, bodyFill, eyeColor);
-    } else if (id === 'dasher') {
-      this.drawDasher(ctx, radius, bodyFill, eyeColor);
-    } else if (id === 'spitter') {
-      this.drawSpitter(ctx, radius, bodyFill, eyeColor);
-    } else {
-      // Boss 兜底：大圆 + 独眼
-      this.drawBoss(ctx, radius, bodyFill, eyeColor);
-    }
-
-    // —— tier 装饰：光环/角/王冠（区分血量档位，不靠大小）——
-    if (this.tier >= 1 && !this.config.isBoss) {
-      // T1/T2：金色光环
-      ctx.beginPath();
-      ctx.arc(0, 0, radius + 5, 0, Math.PI * 2);
-      ctx.strokeStyle = this.tier === 2 ? 'rgba(255, 200, 60, 0.85)' : 'rgba(255, 215, 0, 0.55)';
-      ctx.lineWidth = this.tier === 2 ? 3 : 2;
-      ctx.stroke();
-      // 小角（两只）
-      ctx.fillStyle = this.tier === 2 ? '#c084fc' : '#e2b342';
-      for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(s * radius * 0.45, -radius * 0.75);
-        ctx.lineTo(s * radius * 0.7, -radius * 1.35);
-        ctx.lineTo(s * radius * 0.2, -radius * 0.85);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
+    // T2 外扩双层光晕（垫在体后，细环不压剪影）
     if (this.tier === 2 && !this.config.isBoss) {
-      // T2：双层外环 + 荆棘王冠
+      ctx.strokeStyle = 'rgba(255,201,77,0.50)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(0, 0, radius + 9, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(255, 120, 40, 0.4)';
-      ctx.lineWidth = 2;
+      ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = '#f97362';
-      for (let i = -2; i <= 2; i++) {
-        const a = -Math.PI / 2 + i * 0.38;
-        const bx = Math.cos(a) * radius * 0.72;
-        const by = Math.sin(a) * radius * 0.72 - radius * 0.35;
-        ctx.beginPath();
-        ctx.moveTo(bx - 3, by + 3);
-        ctx.lineTo(bx, by - 7);
-        ctx.lineTo(bx + 3, by + 3);
-        ctx.closePath();
-        ctx.fill();
-      }
+      ctx.strokeStyle = 'rgba(255,201,77,0.22)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // T2 体色加深已废除：体色只受 hitFlash 影响
+    const bodyFill = this.hitFlash > 0 ? '#ffffff' : color;
+
+    // 果冻呼吸 squash & stretch（史莱姆幅度最大）
+    const breathe = Math.sin(t * 2.2);
+    const bigSquash = id === 'slime';
+    const sy = 1 + breathe * (bigSquash ? 0.06 : 0.04);
+    const sx = 1 - breathe * (bigSquash ? 0.05 : 0.03);
+    ctx.save();
+    ctx.scale(sx, sy);
+
+    // —— 主体形态：五怪各自剪影差异（萌脸/高光/档位装饰走公共函数）——
+    if (id === 'slime') {
+      this.drawSlime(ctx, r, bodyFill, eyeColor);
+    } else if (id === 'bat') {
+      this.drawGerm(ctx, r, bodyFill, eyeColor);
+    } else if (id === 'golem') {
+      this.drawGolem(ctx, r, bodyFill, eyeColor);
+    } else if (id === 'dasher') {
+      this.drawDasher(ctx, r, bodyFill, eyeColor);
+    } else if (id === 'spitter') {
+      this.drawSpitter(ctx, r, bodyFill, eyeColor);
+    } else {
+      // Boss 兜底：大果冻圆 + 大独眼 + 圆头触手
+      this.drawBoss(ctx, r, bodyFill, eyeColor);
+    }
+    ctx.restore();
+
+    // —— tier 装饰：T1 小光环+光点 / T2 小皇冠+星星（分档只靠装饰不动体色）——
+    if (this.tier >= 1 && !this.config.isBoss) {
+      this.drawTierDecor(ctx, r, this.tier, t);
     }
 
     // 蓄力预警圈（dasher 突刺前摇）
     if (behavior === 'dasher' && this.aiState === 1) {
       ctx.beginPath();
-      ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
       ctx.strokeStyle = '#ff5555';
       ctx.lineWidth = 2.5;
       ctx.stroke();
       ctx.fillStyle = '#ff5555';
       ctx.font = 'bold 14px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('!', 0, -radius - 12);
+      ctx.fillText('!', 0, -r - 12);
     }
 
     // 头顶血条（受击后 2s 显示，高 tier 常显）
@@ -319,7 +314,7 @@ export class Enemy {
       const barW = 28;
       const barH = 3;
       const barX = -barW / 2;
-      const barY = -radius - 18;
+      const barY = -r - 18;
       const ratio = Math.max(0, Math.min(1, this.hp / this.maxHp));
       // 底框
       ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
@@ -332,205 +327,523 @@ export class Enemy {
     ctx.restore();
   }
 
-  /** 孢子细菌：胶囊体 + 荚膜 + 拟核斑点 + 鞭毛（与圆形金币/菱形宝石拉开形态差） */
-  private drawBacterium(ctx: CanvasRenderingContext2D, r: number, fill: string, eye: string): void {
-    const wob = Math.sin(platform.now() / 300 + this.id) * 0.12;
-    // 荚膜（半透明外膜）
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.3, r * 1.05, wob, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(110, 231, 183, 0.18)';
-    ctx.fill();
-    // 鞭毛 ×2
-    ctx.strokeStyle = fill;
-    ctx.lineWidth = 2;
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.9, s * r * 0.35);
-      ctx.quadraticCurveTo(-r * 1.7, s * r * 0.7 + wob * 12, -r * 2.1, s * r * 0.15 + wob * 18);
-      ctx.stroke();
-    }
-    // 胶囊体
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.15, r * 0.88, wob, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(6, 95, 70, 0.55)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    // 拟核斑点
-    ctx.fillStyle = 'rgba(6, 95, 70, 0.45)';
-    ctx.beginPath();
-    ctx.arc(-r * 0.3, r * 0.15, r * 0.22, 0, Math.PI * 2);
-    ctx.arc(r * 0.25, -r * 0.2, r * 0.16, 0, Math.PI * 2);
-    ctx.arc(r * 0.1, r * 0.32, r * 0.12, 0, Math.PI * 2);
-    ctx.fill();
-    // 单核眼
+  /* ---------- 公共绘制函数（规范§6.1） ---------- */
+
+  /** 通用萌脸：大眼 + 双高光 + 腮红 + 嘴（规范§1.3） */
+  private drawCuteFace(
+    ctx: CanvasRenderingContext2D,
+    r: number,
+    pupilHex: string,
+    mouth: 'dot' | 'smile' | 'omega',
+    blush: string,
+    eyeR = 0.30,
+    eyeOff = 0.275
+  ): void {
+    const er = r * eyeR;
+    const eo = r * eyeOff;
+    const eyeY = -r * 0.10;
+    const pupilR = er * 0.65;
+    const pupilY = eyeY + r * 0.02;
+
+    // 眼白
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(0, -r * 0.1, r * 0.3, 0, Math.PI * 2);
+    ctx.arc(-eo, eyeY, er, 0, Math.PI * 2);
+    ctx.arc(eo, eyeY, er, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = eye;
+    // 瞳孔（占眼白 65%，略偏下）
+    ctx.fillStyle = pupilHex;
     ctx.beginPath();
-    ctx.arc(r * 0.06, -r * 0.1, r * 0.15, 0, Math.PI * 2);
+    ctx.arc(-eo, pupilY, pupilR, 0, Math.PI * 2);
+    ctx.arc(eo, pupilY, pupilR, 0, Math.PI * 2);
     ctx.fill();
+    // 每眼 2 个高光：大高光（左上）+ 小高光（右下）
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-eo - er * 0.16, pupilY - er * 0.18, er * 0.22, 0, Math.PI * 2);
+    ctx.arc(eo - er * 0.16, pupilY - er * 0.18, er * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(-eo + er * 0.20, pupilY + er * 0.18, er * 0.12, 0, Math.PI * 2);
+    ctx.arc(eo + er * 0.20, pupilY + er * 0.18, er * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    // 腮红（眼下外侧）
+    ctx.fillStyle = blush;
+    ctx.beginPath();
+    ctx.ellipse(-eo - er * 1.05, eyeY + er * 1.25, r * 0.16, r * 0.10, 0, 0, Math.PI * 2);
+    ctx.ellipse(eo + er * 1.05, eyeY + er * 1.25, r * 0.16, r * 0.10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 嘴
+    ctx.strokeStyle = pupilHex;
+    ctx.fillStyle = pupilHex;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    if (mouth === 'dot') {
+      ctx.beginPath();
+      ctx.arc(0, r * 0.42, r * 0.06, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mouth === 'smile') {
+      ctx.beginPath();
+      ctx.arc(0, r * 0.30, r * 0.13, Math.PI * 0.18, Math.PI * 0.82);
+      ctx.stroke();
+    } else {
+      // ω 形嘴：两小段相连圆弧
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.13, r * 0.34);
+      ctx.quadraticCurveTo(-r * 0.10, r * 0.48, 0, r * 0.36);
+      ctx.quadraticCurveTo(r * 0.10, r * 0.48, r * 0.13, r * 0.34);
+      ctx.stroke();
+    }
   }
 
-  /** 蝙蝠：三角翼 + 圆身 */
-  private drawBat(ctx: CanvasRenderingContext2D, r: number, fill: string, eye: string): void {
-    const flap = Math.sin(platform.now() / 160 + this.id) * 0.35;
-    ctx.fillStyle = this.hitFlash > 0 ? '#ffffff' : this.darken(fill, 0.8);
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(s * r * 0.3, 0);
-      ctx.lineTo(s * r * 2.1, -r * (0.6 + flap));
-      ctx.lineTo(s * r * 1.6, r * 0.5);
-      ctx.closePath();
-      ctx.fill();
-    }
+  /** 顶部月牙高光（规范§1.1） */
+  private drawCuteHighlight(ctx: CanvasRenderingContext2D, r: number): void {
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = r * 0.18;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(76, 29, 149, 0.5)';
-    ctx.lineWidth = 1.5;
+    ctx.arc(-r * 0.12, -r * 0.06, r * 0.52, Math.PI * 1.12, Math.PI * 1.52);
     ctx.stroke();
-    // 耳朵
-    ctx.fillStyle = fill;
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(s * r * 0.35, -r * 0.75);
-      ctx.lineTo(s * r * 0.55, -r * 1.35);
-      ctx.lineTo(s * r * 0.1, -r * 0.85);
-      ctx.closePath();
-      ctx.fill();
-    }
-    this.drawEyes(ctx, r, eye);
   }
 
-  /** 岩石魔像：方甲壳 + 裂纹 */
-  private drawGolem(ctx: CanvasRenderingContext2D, r: number, fill: string, eye: string): void {
+  /** 血量档位装饰：T1 小光环+光点 / T2 小皇冠+环绕星星（规范§3，体色不加深） */
+  private drawTierDecor(ctx: CanvasRenderingContext2D, r: number, tier: number, t: number): void {
+    // 各剪影头顶锚点（供光环/皇冠定位，避免压血条）
+    const topRatio =
+      this.config.id === 'slime' ? -1.23
+        : this.config.id === 'bat' ? -1.30
+          : this.config.id === 'golem' ? -1.18
+            : this.config.id === 'dasher' ? -1.10
+              : this.config.id === 'spitter' ? -1.25
+                : -1.0;
+    const topY = r * topRatio;
+
+    if (tier === 1) {
+      // 头顶小光环（悬浮 + 缓慢浮动；线宽随半径缩放，小怪不糊成实心条）
+      const haloY = topY - r * 0.35 + Math.sin(t * 1.6) * 2;
+      ctx.strokeStyle = '#FFE08A';
+      ctx.lineWidth = Math.max(1.3, r * 0.13);
+      ctx.beginPath();
+      ctx.ellipse(0, haloY, r * 0.55, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // 身侧 2 颗小光点
+      ctx.fillStyle = '#FFF6D0';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(s * r * 1.02, -r * 0.12 + Math.sin(t * 2.1 + s * 1.7) * 1.6, r * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+
+    // T2：小皇冠 + 环绕小星星公转
+    this.drawCrown(ctx, r, topY);
+    ctx.fillStyle = '#FFE08A';
+    const starN = 4;
+    const orbR = r * 1.28;
+    for (let i = 0; i < starN; i++) {
+      const a = t * 1.3 + (i * Math.PI * 2) / starN;
+      this.drawStar(ctx, Math.cos(a) * orbR, Math.sin(a) * orbR, r * 0.12);
+    }
+  }
+
+  /** T2 小皇冠：圆角底座 + 3 个圆头小凸（凸头加宽，小尺寸下剪影可读） */
+  private drawCrown(ctx: CanvasRenderingContext2D, r: number, topY: number): void {
+    const baseY = topY + r * 0.10;
+    const w = r * 0.9;
+    const h = r * 0.32;
+    ctx.fillStyle = '#FFC94D';
+    // 底座（薄带）
     ctx.beginPath();
-    const rr = r * 0.25;
-    ctx.roundRect(-r * 0.95, -r * 0.95, r * 1.9, r * 1.9, rr);
+    ctx.roundRect(-w / 2, baseY - h * 0.30, w, h * 0.30, h * 0.12);
+    ctx.fill();
+    // 3 个圆头小凸（圆头大于凸干，保证轮廓读得出"皇冠"）
+    for (const s of [-1, 0, 1]) {
+      const bx = s * w * 0.34;
+      const bumpH = s === 0 ? h * 0.72 : h * 0.55;
+      ctx.beginPath();
+      ctx.roundRect(bx - r * 0.08, baseY - bumpH, r * 0.16, bumpH, r * 0.07);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(bx, baseY - bumpH, r * 0.13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** 小四角星 ✦ */
+  private drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.moveTo(0, -size);
+    ctx.quadraticCurveTo(size * 0.18, -size * 0.18, size, 0);
+    ctx.quadraticCurveTo(size * 0.18, size * 0.18, 0, size);
+    ctx.quadraticCurveTo(-size * 0.18, size * 0.18, -size, 0);
+    ctx.quadraticCurveTo(-size * 0.18, -size * 0.18, 0, -size);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- 五怪剪影（只写差异，表情/装饰走公共函数） ---------- */
+
+  /** 粘液史莱姆：果冻布丁 + 波浪裙边 + 圆头果冻尖（规范§2.1） */
+  private drawSlime(ctx: CanvasRenderingContext2D, r: number, fill: string, pupil: string): void {
+    // 底部三瓣果冻波浪裙边（先画，上沿被身体盖住；中瓣略低做波浪相位）
+    ctx.fillStyle = fill;
+    for (const s of [-1, 0, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * r * 0.62, r * (s === 0 ? 1.02 : 0.98), r * 0.30, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 果冻布丁主体
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.06, r * 1.06, r * 0.94, 0, 0, Math.PI * 2);
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(153, 27, 27, 0.55)';
+    // 腹部透亮（辅色）
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.42, r * 0.60, r * 0.34, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#C9F8E3';
+    ctx.fill();
+    // 头顶圆头小果冻尖（水滴凸起，圆头非尖角）
+    ctx.fillStyle = '#9BF5D2';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.225, -r * 0.85);
+    ctx.quadraticCurveTo(-r * 0.24, -r * 1.16, 0, -r * 1.20);
+    ctx.quadraticCurveTo(r * 0.24, -r * 1.16, r * 0.225, -r * 0.85);
+    ctx.closePath();
+    ctx.fill();
+    this.drawCuteHighlight(ctx, r);
+    this.drawCuteFace(ctx, r, pupil, 'dot', 'rgba(255,150,170,0.45)');
+  }
+
+  /** 小飞菌（原 bat）：小圆菌体 + 扑扇小翅 + 1 根短鞭毛（规范§2.2） */
+  private drawGerm(ctx: CanvasRenderingContext2D, r: number, fill: string, pupil: string): void {
+    const flap = Math.sin(platform.now() / 160 + this.id) * 0.3;
+    // 两侧扑扇小翅（浅紫半透明，翼缘圆头）
+    ctx.fillStyle = 'rgba(228,218,255,0.85)';
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.translate(s * r * 0.70, -r * 0.12);
+      ctx.rotate(s * (0.30 + flap));
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(s * r * 0.52, -r * 0.50, s * r * 0.75, -r * 0.12);
+      ctx.quadraticCurveTo(s * r * 0.58, r * 0.22, 0, r * 0.24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    // 1 根短鞭毛（身后圆头波浪线 + 末端小圆球）
+    ctx.strokeStyle = '#B39DF5';
     ctx.lineWidth = 2.5;
-    ctx.stroke();
-    // 裂纹
-    ctx.strokeStyle = 'rgba(120, 30, 30, 0.45)';
-    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-r * 0.5, -r * 0.7);
-    ctx.lineTo(-r * 0.15, -r * 0.2);
-    ctx.lineTo(-r * 0.45, r * 0.35);
-    ctx.moveTo(r * 0.35, -r * 0.55);
-    ctx.lineTo(r * 0.55, r * 0.1);
+    ctx.moveTo(-r * 0.82, r * 0.16);
+    ctx.quadraticCurveTo(-r * 1.28, r * 0.42, -r * 1.32, r * 0.10);
     ctx.stroke();
-    this.drawEyes(ctx, r, eye);
-  }
-
-  /** 疾影刺客：尖头梭形 */
-  private drawDasher(ctx: CanvasRenderingContext2D, r: number, fill: string, eye: string): void {
+    ctx.fillStyle = '#B39DF5';
     ctx.beginPath();
-    ctx.moveTo(r * 1.45, 0);
-    ctx.quadraticCurveTo(r * 0.3, -r * 1.15, -r * 1.1, -r * 0.5);
-    ctx.quadraticCurveTo(-r * 1.35, 0, -r * 1.1, r * 0.5);
-    ctx.quadraticCurveTo(r * 0.3, r * 1.15, r * 1.45, 0);
-    ctx.closePath();
+    ctx.arc(-r * 1.32, r * 0.10, r * 0.10, 0, Math.PI * 2);
+    ctx.fill();
+    // 小圆菌体
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.0, r * 0.92, 0, 0, Math.PI * 2);
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(131, 24, 67, 0.55)';
-    ctx.lineWidth = 1.5;
+    // 头顶小卷须呆毛（圆头）
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = r * 0.14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.06, -r * 0.86);
+    ctx.quadraticCurveTo(r * 0.18, -r * 1.30, r * 0.34, -r * 1.16);
     ctx.stroke();
-    this.drawEyes(ctx, r * 0.85, eye);
+    this.drawCuteHighlight(ctx, r);
+    // 全组最大一号萌眼
+    this.drawCuteFace(ctx, r, pupil, 'dot', 'rgba(255,150,170,0.45)', 0.34, 0.29);
   }
 
-  /** 毒液射手：胶囊体 + 喷口突起 */
-  private drawSpitter(ctx: CanvasRenderingContext2D, r: number, fill: string, eye: string): void {
-    // 喷口
+  /** 岩石魔像：软方砖 + 头顶双石揪揪（规范§2.3，裂纹已删） */
+  private drawGolem(ctx: CanvasRenderingContext2D, r: number, fill: string, pupil: string): void {
+    ctx.fillStyle = fill;
+    // 头顶两块小圆石揪揪
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * r * 0.35, -r * 0.90, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 两侧小短手（半圆贴体侧，收进体缘内只露一小瓣，保住方形剪影）
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * r * 0.82, r * 0.10, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 底部 2 个小半圆脚
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * r * 0.40, r * 0.92, r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 大圆角软方砖主体（棉花方块）
     ctx.beginPath();
-    ctx.moveTo(r * 1.3, -r * 0.28);
-    ctx.lineTo(r * 1.95, -r * 0.12);
-    ctx.lineTo(r * 1.95, r * 0.12);
-    ctx.lineTo(r * 1.3, r * 0.28);
-    ctx.closePath();
-    ctx.fillStyle = this.darken(fill, 0.7);
-    ctx.fill();
-    // 胶囊体
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.1, r * 0.9, 0, 0, Math.PI * 2);
+    ctx.roundRect(-r * 0.92, -r * 0.92, r * 1.84, r * 1.84, r * 0.42);
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(54, 83, 20, 0.55)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    // 毒囊斑
-    ctx.fillStyle = 'rgba(54, 83, 20, 0.35)';
+    // 浅色小圆斑石纹（替代裂纹）
+    ctx.fillStyle = '#FFE3D6';
     ctx.beginPath();
-    ctx.arc(-r * 0.35, r * 0.25, r * 0.22, 0, Math.PI * 2);
+    ctx.arc(-r * 0.42, r * 0.30, r * 0.16, 0, Math.PI * 2);
+    ctx.arc(r * 0.38, -r * 0.28, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(r * 0.18, r * 0.52, r * 0.11, 0, Math.PI * 2);
     ctx.fill();
-    this.drawEyes(ctx, r * 0.9, eye);
+    this.drawCuteHighlight(ctx, r);
+    this.drawCuteFace(ctx, r, pupil, 'smile', 'rgba(255,140,130,0.42)');
   }
 
-  /** Boss 兜底形态：大圆 + 独眼 + 环纹 */
-  private drawBoss(ctx: CanvasRenderingContext2D, r: number, fill: string, eye: string): void {
+  /** 疾影刺客：圆头小彗星 + 双飘带 + 头巾结（规范§2.4，预警圈保留） */
+  private drawDasher(ctx: CanvasRenderingContext2D, r: number, fill: string, pupil: string): void {
+    const dashing = this.aiState === 2;
+    const stretch = dashing ? 1.3 : 1;
+    ctx.save();
+    // 突刺时朝锁定方向倾斜
+    if (dashing && (this.aiDirX !== 0 || this.aiDirY !== 0)) {
+      ctx.rotate(Math.atan2(this.aiDirY, this.aiDirX));
+    }
+    // 后端递减小圆收尾（圆头彗尾）
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(-r * 1.22 * stretch, 0, r * 0.30, 0, Math.PI * 2);
+    ctx.arc(-r * 1.58 * stretch, 0, r * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    // 身后双飘带（圆角，压在彗尾之上保证可读；突刺时拉长）
+    ctx.fillStyle = '#FFD1E8';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.30, s * r * 0.22);
+      ctx.quadraticCurveTo(-r * 1.10 * stretch, s * r * 1.05, -r * 1.75 * stretch, s * r * 0.55);
+      ctx.quadraticCurveTo(-r * 1.10 * stretch, s * r * 0.35, -r * 0.30, s * r * 0.62);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // 圆头小彗星主体
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.18, r * 0.90, 0, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    // 头顶小头巾结（双圆 + 中心小圆）
+    ctx.fillStyle = '#FFD1E8';
+    ctx.beginPath();
+    ctx.arc(-r * 0.18, -r * 0.86, r * 0.22, 0, Math.PI * 2);
+    ctx.arc(r * 0.18, -r * 0.86, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.80, r * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    this.drawCuteHighlight(ctx, r);
+    this.drawCuteFace(ctx, r, pupil, 'omega', 'rgba(255,120,150,0.40)');
+    // 2 短眉微凶萌（圆头短线）
+    ctx.strokeStyle = pupil;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * r * 0.16, -r * 0.48);
+      ctx.lineTo(s * r * 0.42, -r * 0.40);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** 毒液射手：小胖梨 + 三瓣花苞喷口 + 气泡斑（规范§2.5） */
+  private drawSpitter(ctx: CanvasRenderingContext2D, r: number, fill: string, pupil: string): void {
+    // 顶部小圆凸
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.82, r * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    // 头顶三瓣小花苞喷口
+    ctx.fillStyle = '#9ADF4A';
+    for (const a of [-0.85, 0, 0.85]) {
+      ctx.save();
+      ctx.translate(0, -r * 1.02);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.16, r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // 小胖梨主体
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.02, r * 0.94, 0, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    // 气泡圆斑
+    ctx.fillStyle = 'rgba(255,255,255,0.30)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.42, r * 0.30, r * 0.15, 0, Math.PI * 2);
+    ctx.arc(r * 0.36, r * 0.42, r * 0.12, 0, Math.PI * 2);
+    ctx.arc(r * 0.52, -r * 0.10, r * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    // 肚部浅斑（辅色）
+    ctx.fillStyle = '#E8FBC8';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.40, r * 0.34, r * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    this.drawCuteHighlight(ctx, r);
+    this.drawCuteFace(ctx, r, pupil, 'dot', 'rgba(255,150,170,0.42)');
+  }
+
+  /* ---------- Boss 兜底（规范§4：大果冻圆 + 大独眼 + 圆头触手） ---------- */
+
+  private drawBoss(ctx: CanvasRenderingContext2D, r: number, fill: string, pupil: string): void {
+    // 3 根圆头触手（对称下垂小扇形，末端小圆球）
+    ctx.fillStyle = fill;
+    for (const a of [-0.62, 0, 0.62]) {
+      const bx = Math.sin(a) * r * 0.75;
+      const by = r * 0.70;
+      const tx = Math.sin(a) * r * 1.35;
+      const ty = r * 1.55;
+      ctx.strokeStyle = fill;
+      ctx.lineWidth = r * 0.16;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo(Math.sin(a) * r * 1.15, r * 1.15, tx, ty);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(tx, ty, r * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 各 Boss 圆头化识别物
+    this.drawBossMark(ctx, r);
+
+    // 大果冻圆主体
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // 独眼
+    this.drawCuteHighlight(ctx, r);
+
+    // 大独眼（眼白 65% 瞳 + 双高光）
+    const eyeR = r * 0.34;
+    const eyeY = -r * 0.08;
+    const pupilR = eyeR * 0.65;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(0, -r * 0.08, r * 0.32, 0, Math.PI * 2);
+    ctx.arc(0, eyeY, eyeR, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = eye;
+    ctx.fillStyle = pupil;
     ctx.beginPath();
-    ctx.arc(0, -r * 0.08, r * 0.17, 0, Math.PI * 2);
+    ctx.arc(0, eyeY + r * 0.02, pupilR, 0, Math.PI * 2);
     ctx.fill();
-    // 三根触须
-    ctx.strokeStyle = fill;
-    ctx.lineWidth = 3;
-    for (const a of [-0.7, 0, 0.7]) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-eyeR * 0.22, eyeY - eyeR * 0.24, eyeR * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(eyeR * 0.26, eyeY + eyeR * 0.22, eyeR * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    // 双腮红
+    ctx.fillStyle = 'rgba(255,150,170,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.52, r * 0.30, r * 0.16, r * 0.10, 0, 0, Math.PI * 2);
+    ctx.ellipse(r * 0.52, r * 0.30, r * 0.16, r * 0.10, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** 六 Boss 各 1 个圆头化识别物（规范§4） */
+  private drawBossMark(ctx: CanvasRenderingContext2D, r: number): void {
+    const id = this.config.id;
+    if (id === 'boss_witch') {
+      // 圆角小魔女帽
+      ctx.fillStyle = '#8E6FE0';
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a + Math.PI / 2) * r * 0.8, Math.sin(a + Math.PI / 2) * r * 0.8 + r * 0.3);
-      ctx.quadraticCurveTo(Math.cos(a) * r * 1.4, r * 1.25, Math.cos(a) * r * 1.55, r * 1.7);
+      ctx.roundRect(-r * 0.72, -r * 1.02, r * 1.44, r * 0.18, r * 0.09);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.42, -r * 0.98);
+      ctx.quadraticCurveTo(-r * 0.10, -r * 1.72, r * 0.12, -r * 1.48);
+      ctx.quadraticCurveTo(r * 0.28, -r * 1.30, r * 0.42, -r * 0.98);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FFE08A';
+      ctx.beginPath();
+      ctx.arc(r * 0.10, -r * 1.44, r * 0.09, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'boss_inferno') {
+      // 头顶 3 滴圆头小火苗
+      ctx.fillStyle = '#FFD166';
+      for (const s of [-1, 0, 1]) {
+        const fx = s * r * 0.36;
+        const fh = s === 0 ? r * 0.62 : r * 0.46;
+        ctx.beginPath();
+        ctx.moveTo(fx - r * 0.16, -r * 0.88);
+        ctx.quadraticCurveTo(fx - r * 0.14, -r * 0.88 - fh, fx, -r * 0.88 - fh);
+        ctx.quadraticCurveTo(fx + r * 0.14, -r * 0.88 - fh, fx + r * 0.16, -r * 0.88);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(fx, -r * 0.88 - fh + r * 0.12, r * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (id === 'boss_thorn') {
+      // 头顶 2 片圆叶
+      ctx.fillStyle = '#A8F0B8';
+      for (const s of [-1, 1]) {
+        ctx.save();
+        ctx.translate(s * r * 0.30, -r * 0.98);
+        ctx.rotate(s * 0.55);
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.22, r * 0.16, r * 0.30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (id === 'boss_frost') {
+      // 两只圆角小冰翅 + 身周雪点
+      ctx.fillStyle = 'rgba(201,238,253,0.9)';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(s * r * 0.98, -r * 0.10, r * 0.28, r * 0.48, s * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      for (const [dx, dy] of [[-1.35, -0.75], [1.35, -0.75], [-1.5, 0.35], [1.5, 0.35]] as const) {
+        ctx.beginPath();
+        ctx.arc(dx * r, dy * r, r * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (id === 'boss_titan') {
+      // 圆头小闪电呆毛 + 双肩圆石护肩
+      ctx.fillStyle = '#FFE066';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.10, -r * 0.96);
+      ctx.quadraticCurveTo(r * 0.18, -r * 1.30, r * 0.02, -r * 1.52);
+      ctx.quadraticCurveTo(r * 0.32, -r * 1.22, r * 0.16, -r * 0.96);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#F0C64D';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(s * r * 0.92, -r * 0.42, r * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (id === 'boss_void') {
+      // 身侧一圈椭圆小星环
+      ctx.strokeStyle = 'rgba(232,213,255,0.85)';
+      ctx.lineWidth = r * 0.07;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.10, r * 1.32, r * 0.42, -0.28, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.fillStyle = '#E8D5FF';
+      for (const s of [-1, 1]) {
+        this.drawStar(ctx, s * r * 1.28, r * 0.10 - s * r * 0.30, r * 0.14);
+      }
     }
-  }
-
-  /** 通用双眼 */
-  private drawEyes(ctx: CanvasRenderingContext2D, r: number, eyeColor: string): void {
-    const eyeR = r * 0.22;
-    const eyeOff = r * 0.35;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(-eyeOff, -r * 0.15, eyeR, 0, Math.PI * 2);
-    ctx.arc(eyeOff, -r * 0.15, eyeR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = eyeColor;
-    ctx.beginPath();
-    ctx.arc(-eyeOff, -r * 0.15, eyeR * 0.5, 0, Math.PI * 2);
-    ctx.arc(eyeOff, -r * 0.15, eyeR * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  /** 颜色加深（T2 体色区分用） */
-  private darken(hex: string, mul: number): string {
-    const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-    if (!m) return hex;
-    const n = parseInt(m[1], 16);
-    const r = Math.round(((n >> 16) & 255) * mul);
-    const g = Math.round(((n >> 8) & 255) * mul);
-    const b = Math.round((n & 255) * mul);
-    return `rgb(${r},${g},${b})`;
   }
 }

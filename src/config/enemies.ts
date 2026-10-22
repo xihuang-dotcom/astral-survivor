@@ -2,10 +2,10 @@
  * 怪物数据配置表
  *
  * 血量分档（枫岚需求：生命档次变多，武器伤害成长更有意义）：
- * 同一基础怪按 tier 分三档，靠装饰特征区分（非仅大小）——
+ * 同一基础怪按 tier 分三档，靠装饰特征区分（非仅大小、不加深体色）——
  *   T0 普通 ：素体
- *   T1 精英 ：金色光环 + 小角，HP ×2.5，经验 ×1.5
- *   T2 精锐 ：双层光环 + 荆棘王冠 + 体色加深，HP ×5，伤害 ×1.3，经验 ×3
+ *   T1 精英 ：头顶小光环 + 身侧光点，HP ×2.5，经验 ×1.5
+ *   T2 精锐 ：小皇冠 + 环绕星星 + 金色光晕，HP ×5，伤害 ×1.3，经验 ×3
  */
 export type EnemyBehavior = 'chase' | 'dasher' | 'archer' | 'orbiter';
 
@@ -28,9 +28,9 @@ export interface EnemyConfig {
 export const ENEMY_TYPES: EnemyConfig[] = [
   {
     id: 'slime',
-    name: '孢子细菌',
-    color: '#6ee7b7',
-    eyeColor: '#065f46',
+    name: '果冻史莱姆',
+    color: '#7DF1C0',
+    eyeColor: '#2E7D5F',
     radius: 13,
     hp: 3,
     speed: 70,
@@ -42,9 +42,9 @@ export const ENEMY_TYPES: EnemyConfig[] = [
   },
   {
     id: 'bat',
-    name: '暗夜蝙蝠',
-    color: '#c4b5fd',
-    eyeColor: '#7c3aed',
+    name: '小飞菌',
+    color: '#C9B6FF',
+    eyeColor: '#5B3FBF',
     radius: 10,
     hp: 2,
     speed: 135,
@@ -57,8 +57,8 @@ export const ENEMY_TYPES: EnemyConfig[] = [
   {
     id: 'golem',
     name: '岩石魔像',
-    color: '#fca5a5',
-    eyeColor: '#991b1b',
+    color: '#FFC9B0',
+    eyeColor: '#A65B4B',
     radius: 24,
     hp: 18,
     speed: 42,
@@ -71,8 +71,8 @@ export const ENEMY_TYPES: EnemyConfig[] = [
   {
     id: 'dasher',
     name: '疾影刺客',
-    color: '#f472b6',
-    eyeColor: '#831843',
+    color: '#FF9EC7',
+    eyeColor: '#C2457A',
     radius: 11,
     hp: 4,
     speed: 95,
@@ -85,8 +85,8 @@ export const ENEMY_TYPES: EnemyConfig[] = [
   {
     id: 'spitter',
     name: '毒液射手',
-    color: '#a3e635',
-    eyeColor: '#365314',
+    color: '#B8F26B',
+    eyeColor: '#557A1F',
     radius: 12,
     hp: 5,
     speed: 60,
@@ -109,7 +109,7 @@ export const TIER_MULT = [
 export const BOSS_CONFIG: EnemyConfig = {
   id: 'boss_witch',
   name: '虚空魔女·艾莉丝',
-  color: '#bd93f9',
+  color: '#C9A6FF',
   eyeColor: '#ff5555',
   radius: 38,
   hp: 240,
@@ -126,7 +126,7 @@ export const BOSS_CONFIG: EnemyConfig = {
 export const BOSS_STAGE2_CONFIG: EnemyConfig = {
   id: 'boss_inferno',
   name: '炽炎狂暴领主',
-  color: '#f97362',
+  color: '#FF9B7B',
   eyeColor: '#fef08a',
   radius: 44,
   hp: 420,
@@ -143,7 +143,7 @@ export const BOSS_STAGE2_CONFIG: EnemyConfig = {
 export const BOSS_STAGE3_CONFIG: EnemyConfig = {
   id: 'boss_thorn',
   name: '荆棘之王·蔓森',
-  color: '#4ade80',
+  color: '#7FE39A',
   eyeColor: '#14532d',
   radius: 42,
   hp: 620,
@@ -160,7 +160,7 @@ export const BOSS_STAGE3_CONFIG: EnemyConfig = {
 export const BOSS_STAGE4_CONFIG: EnemyConfig = {
   id: 'boss_frost',
   name: '极寒霜龙',
-  color: '#7dd3fc',
+  color: '#9BDCFD',
   eyeColor: '#0c4a6e',
   radius: 46,
   hp: 850,
@@ -177,7 +177,7 @@ export const BOSS_STAGE4_CONFIG: EnemyConfig = {
 export const BOSS_STAGE5_CONFIG: EnemyConfig = {
   id: 'boss_titan',
   name: '雷霆泰坦',
-  color: '#facc15',
+  color: '#FFE066',
   eyeColor: '#713f12',
   radius: 48,
   hp: 1100,
@@ -194,7 +194,7 @@ export const BOSS_STAGE5_CONFIG: EnemyConfig = {
 export const BOSS_STAGE6_CONFIG: EnemyConfig = {
   id: 'boss_void',
   name: '虚空领主·终焉',
-  color: '#c084fc',
+  color: '#D0AAFB',
   eyeColor: '#4c1d95',
   radius: 52,
   hp: 1500,

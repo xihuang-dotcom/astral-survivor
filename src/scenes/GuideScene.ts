@@ -102,7 +102,7 @@ export class GuideScene extends Scene {
     y += 20;
     ctx.font = '11px sans-serif';
     ctx.fillStyle = '#c9d1d9';
-    ctx.fillText(`T0 普通=素体（HP×${TIER_MULT[0].hp}）｜T1 精英=金环+角（HP×${TIER_MULT[1].hp}）｜T2 精锐=双环+王冠（HP×${TIER_MULT[2].hp}）`, x, y);
+    ctx.fillText(`T0 普通=素体（HP×${TIER_MULT[0].hp}）｜T1 精英=小光环+光点（HP×${TIER_MULT[1].hp}）｜T2 精锐=小皇冠+星星（HP×${TIER_MULT[2].hp}）`, x, y);
     y += 26;
 
     const traits: Record<string, string> = {
@@ -216,8 +216,8 @@ export class GuideScene extends Scene {
       {
         t: '👁 档位识别',
         d: [
-          'T1 精英：金色光环+小角，血条金色',
-          'T2 精锐：双层光环+荆棘王冠+体色更深，血条橙红',
+          'T1 精英：头顶小光环+身侧光点，血条金色',
+          'T2 精锐：小皇冠+环绕星星+金色光晕，血条橙红',
         ],
       },
       {
