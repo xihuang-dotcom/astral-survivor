@@ -15,6 +15,7 @@ import { ObjectPool } from '../utils/ObjectPool.js';
 import { SaveManager } from '../core/SaveData.js';
 import { platform } from '../platform/Platform.js';
 import { STAGES, type StageConfig } from '../config/stages.js';
+import { AssetManager } from '../core/AssetManager.js';
 
 const PREFIX = 'scene_play_';
 
@@ -823,18 +824,39 @@ export class PlayScene extends Scene {
   }
 
   private renderGround(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
-    ctx.fillStyle = this.currentStageConfig.themeColor;
-    ctx.fillRect(0, 0, platform.screenWidth(), platform.screenHeight());
+    const W = platform.screenWidth();
+    const H = platform.screenHeight();
+    // P0 关1星空背景：位图 cover + 暗色罩 + 网格 0.5×（规格 §3.4 z0-z2）
+    // 无图回退纯色+网格（白屏零容忍）；P1 起按 stageId 分图
+    const bg = this.currentStageConfig.id === 1 ? this.game.assets.get('bg_star') : null;
+
+    if (bg) {
+      // z0: 背景位图全屏 cover（裁切不变形）
+      AssetManager.drawImageCover(ctx, bg, 0, 0, W, H);
+      // z1: 暗色罩 rgba(themeColor, 0.50)——压暗保粉彩怪物剪影可读（强制项）
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = this.currentStageConfig.themeColor;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    } else {
+      // 回退：现纯色底
+      ctx.fillStyle = this.currentStageConfig.themeColor;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // z2: 网格（有位图时透明度降至 0.5×，保坐标节奏感不抢画面）
     const gridSize = 64;
     ctx.save();
+    if (bg) ctx.globalAlpha = 0.5;
     ctx.strokeStyle = this.currentStageConfig.gridColor;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = -(camX % gridSize); x < platform.screenWidth(); x += gridSize) {
-      ctx.moveTo(x, 0); ctx.lineTo(x, platform.screenHeight());
+    for (let x = -(camX % gridSize); x < W; x += gridSize) {
+      ctx.moveTo(x, 0); ctx.lineTo(x, H);
     }
-    for (let y = -(camY % gridSize); y < platform.screenHeight(); y += gridSize) {
-      ctx.moveTo(0, y); ctx.lineTo(platform.screenWidth(), y);
+    for (let y = -(camY % gridSize); y < H; y += gridSize) {
+      ctx.moveTo(0, y); ctx.lineTo(W, y);
     }
     ctx.stroke();
     ctx.restore();

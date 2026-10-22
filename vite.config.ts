@@ -11,6 +11,9 @@ import { defineConfig } from 'vite';
  * 注意选项名大小写：modulePreload（大写 P），写错会被静默忽略。
  */
 export default defineConfig({
+  // 🔴 相对路径基座：缺此项时资源打成绝对路径 /assets/...，
+  // 子路径部署与微信小程序同步后 404（美术资产接入 P0 规格 §7.3）
+  base: './',
   build: {
     modulePreload: false,
   },

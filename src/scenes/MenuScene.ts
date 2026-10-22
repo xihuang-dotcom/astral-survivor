@@ -3,6 +3,7 @@ import { SaveManager } from '../core/SaveData.js';
 import { platform } from '../platform/Platform.js';
 import { SKINS } from '../config/skins.js';
 import { STAGES } from '../config/stages.js';
+import { AssetManager } from '../core/AssetManager.js';
 
 type Tab = 'battle' | 'shop' | 'skins';
 
@@ -130,9 +131,52 @@ export class MenuScene extends Scene {
     ctx.fillText(`💰 ${save.gold}`, platform.screenWidth() - 16, 34);
 
     this.renderTabs(ctx);
-    if (this.currentTab === 'battle') this.renderBattleTab(ctx);
+    if (this.currentTab === 'battle') {
+      this.renderBattleTab(ctx);
+      this.renderHeroPortrait(ctx);
+    }
     else if (this.currentTab === 'shop') this.renderShopTab(ctx);
     else this.renderSkinsTab(ctx);
+  }
+
+  /**
+   * 菜单主视觉：portrait_hero 金边圆角画框装裱（P0 规格 §5 P0-3）。
+   * cover 裁切不变形；无图（加载失败/未载）回退现布局，不留空白框。
+   * 位置：出击页关卡格下方空白带右侧，不压 START 键。
+   */
+  private renderHeroPortrait(ctx: CanvasRenderingContext2D): void {
+    const img = this.game.assets.get('portrait_hero');
+    if (!img) return; // 矢量回退：无图时现布局原样，零空白
+
+    const W = platform.screenWidth();
+    const H = platform.screenHeight();
+    // 关卡格 2 行底边 y=355（startY 175 + 84*2 + gap 12）；START 顶边 H-100
+    const bandTop = 367;
+    const bandBottom = H - 112;
+    const availH = bandBottom - bandTop;
+    if (availH < 110) return; // 矮屏空间不足，宁缺勿挤
+
+    const frameH = Math.min(220, availH, H * 0.32);
+    const frameW = frameH * (2 / 3); // 640×960 源图比例锁定，画框不变形
+    const fx = W - frameW - 18;
+    const fy = bandTop + (availH - frameH) / 2;
+
+    // cover 裁切进圆角画框（clip 后 drawImage，立绘细线不拉伸）
+    ctx.save();
+    AssetManager.roundRectPath(ctx, fx, fy, frameW, frameH, 8);
+    ctx.clip();
+    AssetManager.drawImageCover(ctx, img, fx, fy, frameW, frameH);
+    ctx.restore();
+
+    // 金边画框 #FFC94D + 内发光（规格 §3.2：禁深色描边）
+    ctx.strokeStyle = '#FFC94D';
+    ctx.lineWidth = 2.5;
+    AssetManager.roundRectPath(ctx, fx, fy, frameW, frameH, 8);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(201, 166, 255, 0.25)';
+    ctx.lineWidth = 1;
+    AssetManager.roundRectPath(ctx, fx + 3, fy + 3, frameW - 6, frameH - 6, 6);
+    ctx.stroke();
   }
 
   private renderTabs(ctx: CanvasRenderingContext2D): void {

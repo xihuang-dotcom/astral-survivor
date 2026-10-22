@@ -35,6 +35,9 @@ export interface Platform {
   /** 应用可见性变化：hidden=true 表示切后台/失去焦点。
    * 网页走 document.visibilitychange，小程序走 wx.onAppHide/onAppShow（P1-1 真暂停接线） */
   onVisibilityChange(cb: (hidden: boolean) => void): void;
+  /** 创建图片对象（AssetManager 载入位图用）。
+   * 网页 new Image()；小程序 wx.createImage()（小游戏环境无 document，不能 new Image 的兜底链） */
+  createImage(): HTMLImageElement;
 }
 
 /** 网页实现：localStorage + performance.now */
@@ -83,6 +86,9 @@ class WebPlatform implements Platform {
   }
   public onVisibilityChange(cb: (hidden: boolean) => void): void {
     document.addEventListener('visibilitychange', () => cb(document.hidden));
+  }
+  public createImage(): HTMLImageElement {
+    return new Image();
   }
 }
 
@@ -166,6 +172,11 @@ class MiniPlatform implements Platform {
     } catch {
       // 旧版基础库无此 API：不接切后台暂停，仅损失省电项，不影响玩法
     }
+  }
+  public createImage(): HTMLImageElement {
+    // 小游戏优先 wx.createImage（该环境没有 DOM Image）；缺 API 时退 new Image
+    const img = this.wxApi()?.createImage?.();
+    return (img ?? new Image()) as HTMLImageElement;
   }
 }
 

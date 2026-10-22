@@ -5,6 +5,7 @@ import { Camera } from './Camera.js';
 import { EventEmitter } from '../utils/EventEmitter.js';
 import { GameContext } from './GameContext.js';
 import { platform } from '../platform/Platform.js';
+import { AssetManager } from './AssetManager.js';
 
 export class Game {
   public canvas: HTMLCanvasElement;
@@ -17,6 +18,8 @@ export class Game {
   public bus: EventEmitter;
   /** 全局运行上下文，替代 window 全局污染 */
   public context: GameContext;
+  /** 位图资产加载器（美术资产接入 P0）：失败 get() 返回 null，渲染层走矢量回退 */
+  public assets: AssetManager;
 
   private lastTime = 0;
   private isRunning = false;
@@ -30,6 +33,7 @@ export class Game {
     this.config = config;
     this.bus = new EventEmitter();
     this.context = new GameContext();
+    this.assets = new AssetManager();
 
     // 画布获取：小程序由小游戏框架托管（GameGlobal.canvas），网页走 DOM
     let canvas: HTMLCanvasElement | null = null;
