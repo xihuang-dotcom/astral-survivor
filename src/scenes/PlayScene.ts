@@ -368,7 +368,7 @@ export class PlayScene extends Scene {
   }
 
   private onEnemyHit = (enemy: Enemy, damage: number, fromX?: number, fromY?: number): void => {
-    const talentBonus = SaveManager.getInstance().data.talents.strength * 0.15;
+    const talentBonus = SaveManager.getInstance().data.talents.strength * 0.04; // 系统总纲 D2：+15%/级→+4%/级（拆"力量主导"）
     const finalDamage = Math.round(damage * (1 + talentBonus));
     this.damageTexts.add(enemy.x, enemy.y, String(finalDamage), '#f1fa8c');
     this.particles.emitBurst(enemy.x, enemy.y, '#f1fa8c', 5, 90, 2.5, 0.25);
@@ -428,6 +428,14 @@ export class PlayScene extends Scene {
     this.particles.emitBurst(this.player.x, this.player.y, '#fff6a3', 24, 220, 4, 0.55);
     this.screenFlashTime = 0.25;
     this.damageTexts.add(this.player.x, this.player.y - 40, '🌟 星辰爆发!', '#ffd700');
+    // 系统总纲 D3：爆发回血 12+2×level 封顶 30（"残血爆发捡回一口气"；非连击回血）
+    const healAmount = Math.min(30, 12 + 2 * this.player.level);
+    const missing = this.player.maxHp - this.player.hp;
+    if (missing > 0) {
+      const healed = Math.min(healAmount, missing);
+      this.player.hp += healed;
+      this.damageTexts.add(this.player.x, this.player.y - 58, `+${healed}`, '#50fa7b');
+    }
     this.game.camera.shake(0.5);
   }
 

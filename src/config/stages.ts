@@ -9,8 +9,12 @@ export interface StageConfig {
   bossId: string;
   /** Boss 登场秒数（= targetTime；独立字段方便以后做"提前预警/延后狂暴"变体） */
   spawnAfter: number;
-  /** 刷怪基础间隔（秒）——分关配置；体验快改：6s 起步逐关递减（用户拍板）。局内 Spawner 仍有 gameTime/100 时间递减=速度递增 */
+  /** 刷怪基础间隔（秒）——分关配置；体验快改：6s 起步逐关递减（用户拍板）。Spawner 按关内进度收至 ×0.58 */
   spawnInterval: number;
+  /** 局内间隔下限（秒）——进度归一加速的地板（替换旧全局 0.18，防失控怪潮） */
+  intervalFloor: number;
+  /** 本关同屏存活上限（读屏可读性红线；Boss 登场不受此限） */
+  maxAlive: number;
 }
 
 export const STAGES: StageConfig[] = [
@@ -24,6 +28,8 @@ export const STAGES: StageConfig[] = [
     bossId: 'boss_witch',
     spawnAfter: 90,
     spawnInterval: 6.0, // 体验快改：3.0 → 6.0（新手友好，6s 起步）
+    intervalFloor: 2.5,
+    maxAlive: 32,
   },
   {
     id: 2,
@@ -35,6 +41,8 @@ export const STAGES: StageConfig[] = [
     bossId: 'boss_inferno',
     spawnAfter: 120,
     spawnInterval: 5.0, // 体验快改：1.8 → 5.0（时间递减=速度递增由 Spawner 局内处理）
+    intervalFloor: 2.0,
+    maxAlive: 40,
   },
   {
     id: 3,
@@ -46,6 +54,8 @@ export const STAGES: StageConfig[] = [
     bossId: 'boss_thorn',
     spawnAfter: 150,
     spawnInterval: 4.2, // 体验快改：1.7 → 4.2
+    intervalFloor: 1.7,
+    maxAlive: 48,
   },
   {
     id: 4,
@@ -57,6 +67,8 @@ export const STAGES: StageConfig[] = [
     bossId: 'boss_frost',
     spawnAfter: 180,
     spawnInterval: 3.6, // 体验快改：1.6 → 3.6
+    intervalFloor: 1.5,
+    maxAlive: 54,
   },
   {
     id: 5,
@@ -68,6 +80,8 @@ export const STAGES: StageConfig[] = [
     bossId: 'boss_titan',
     spawnAfter: 210,
     spawnInterval: 3.0, // 体验快改：1.5 → 3.0
+    intervalFloor: 1.3,
+    maxAlive: 60,
   },
   {
     id: 6,
@@ -79,5 +93,7 @@ export const STAGES: StageConfig[] = [
     bossId: 'boss_void',
     spawnAfter: 240,
     spawnInterval: 2.5, // 体验快改：1.4 → 2.5
+    intervalFloor: 1.2,
+    maxAlive: 64,
   },
 ];

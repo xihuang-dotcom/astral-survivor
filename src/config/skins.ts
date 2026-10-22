@@ -24,7 +24,7 @@ export const SKINS: Record<string, SkinConfig> = {
     id: 'dark_witch',
     name: '暗夜幽蝶',
     desc: '沉寂夜色中的冷酷魔女，散发危险气息',
-    price: 200,
+    price: 600, // 经济定稿：200→600（目标 3~5 局/皮肤）
     hairColor: '#6272a4',
     robeColor: '#282a36',
     eyeColor: '#ff5555',
@@ -34,7 +34,7 @@ export const SKINS: Record<string, SkinConfig> = {
     id: 'azure_valkyrie',
     name: '苍蓝极光',
     desc: '蕴含极光与寒霜力量的高贵女武神',
-    price: 500,
+    price: 1500, // 经济定稿：500→1500（目标 3~5 局/皮肤）
     hairColor: '#8be9fd',
     robeColor: '#44475a',
     eyeColor: '#50fa7b',

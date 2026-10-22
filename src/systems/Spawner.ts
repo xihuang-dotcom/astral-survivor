@@ -5,11 +5,13 @@ import { ObjectPool } from '../utils/ObjectPool.js';
 
 export class Spawner {
   private timer = 0;
-  private baseInterval = 1.1; // 怪密度：0.9 过密（枫岚实测），回调 1.1（比原始 1.3 仍密约 18%），同屏上限不动
+  private baseInterval = 1.1; // 兜底基础间隔（stage.spawnInterval 缺失时）；正式值由 stages.ts 分关配置
   private bossSpawned = false;
 
-  /** 同屏存活上限：怪潮不再无上限刷怪，Boss 登场不受此限（保证胜利可达） */
-  public static readonly MAX_ALIVE = 120;
+  /** 同屏存活上限兜底（回退 48）——正式值由 stage.maxAlive 分关配置（读屏可读性红线） */
+  public static readonly MAX_ALIVE_FALLBACK = 48;
+  /** 局内加速衰减比：局末间隔 = 起步 × 0.58（进度归一，短关也能感到加速） */
+  private static readonly DECAY_RATIO = 0.42;
 
   /**
    * 怪物对象池：acquire 到脏实例后由 spawnOne 经 enemy.reset() 彻底重填；
@@ -50,10 +52,18 @@ export class Spawner {
     this.timer -= dt;
     if (this.timer > 0) return;
 
-    const interval = Math.max(0.18, (stage.spawnInterval ?? this.baseInterval) - gameTime / 100);
+    // 难度定稿：进度归一加速（替换旧 gameTime/100——旧公式关1几乎不加速、关6直撞地板失控）
+    // interval = max(floor, spawnInterval × (1 - 0.42×progress))；progress = min(1, gameTime/targetTime)
+    const progress = Math.min(1, gameTime / (stage.targetTime || 90));
+    const floor = stage.intervalFloor ?? 1.2;
+    const interval = Math.max(
+      floor,
+      (stage.spawnInterval ?? this.baseInterval) * (1 - Spawner.DECAY_RATIO * progress)
+    );
     this.timer = interval;
 
-    if (out.length >= Spawner.MAX_ALIVE) return;
+    const maxAlive = stage.maxAlive ?? Spawner.MAX_ALIVE_FALLBACK;
+    if (out.length >= maxAlive) return;
 
     const available = ENEMY_TYPES.filter((e) => e.spawnAfter <= gameTime);
     if (available.length === 0) return;
@@ -69,8 +79,9 @@ export class Spawner {
       }
     }
 
-    const want = 1 + Math.floor(gameTime / 45);
-    const count = Math.min(want, Spawner.MAX_ALIVE - out.length);
+    // 难度定稿：波次规模——基础 3 只，每 75s +1（"一波一小堆"割草感，替换旧 1+floor(t/45)）
+    const waveSize = 3 + Math.floor(gameTime / 75);
+    const count = Math.min(waveSize, maxAlive - out.length);
     for (let i = 0; i < count; i++) {
       out.push(this.spawnOne(chosen, centerX, centerY, viewRadius, gameTime));
     }

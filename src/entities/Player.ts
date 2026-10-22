@@ -58,7 +58,7 @@ export class Player {
     this.maxHp = 100 + bonusHp;
     this.hp = this.maxHp;
 
-    const bonusSpeed = save.talents.agility * 15;
+    const bonusSpeed = save.talents.agility * 8; // 系统总纲 D2：+15/级→+8/级（拆"速度无敌化"）
     this.speed = 240 + bonusSpeed;
   }
 
