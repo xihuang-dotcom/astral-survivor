@@ -62,6 +62,9 @@ export class Enemy {
     this.aiDirX = 0;
     this.aiDirY = 0;
     this.wantShoot = false;
+    // 渲染用瞬时速度清零（仅侧倾动画用）
+    this.visVx = 0;
+    this.visVy = 0;
   }
 
   // —— 聪明敌人行为状态机 ——
@@ -69,6 +72,9 @@ export class Enemy {
   private aiState = 0;   // 子状态（dasher：0追击/1蓄力/2突刺）
   private aiDirX = 0;    // 锁定方向（突刺/环绕用）
   private aiDirY = 0;
+  /** 渲染用瞬时速度（本帧位移/dt，含击退合成；仅供 bat 侧倾动画，不参与任何逻辑） */
+  private visVx = 0;
+  private visVy = 0;
   /** 本帧是否想发射子弹（archer），由 PlayScene 消费后清零 */
   public wantShoot = false;
 
@@ -84,6 +90,8 @@ export class Enemy {
     const dist = Math.hypot(dx, dy) || 1;
     const nx = dx / dist;
     const ny = dy / dist;
+    const prevX = this.x;
+    const prevY = this.y;
 
     switch (behavior) {
       case 'dasher':
@@ -119,6 +127,12 @@ export class Enemy {
     if (this.hitFlash > 0) this.hitFlash -= dt;
     if (this.hpBarTimer > 0) this.hpBarTimer -= dt;
     if (this.bodyGrazeCd > 0) this.bodyGrazeCd -= dt;
+
+    // 渲染用瞬时速度（本帧实际位移/dt，行为+击退合成；只动画皮不动骨相）
+    if (dt > 0) {
+      this.visVx = (this.x - prevX) / dt;
+      this.visVy = (this.y - prevY) / dt;
+    }
   }
 
   /**
@@ -250,7 +264,9 @@ export class Enemy {
     ctx.fill();
 
     // T2 外扩双层光晕（垫在体后，细环不压剪影）
-    if (this.tier === 2 && !this.config.isBoss) {
+    // 小飞菌恒 T0：渲染层抑制全部档位装饰（含外晕），TIER_MULT 数值倍率照常
+    const hideTierDecor = id === 'bat';
+    if (this.tier === 2 && !this.config.isBoss && !hideTierDecor) {
       ctx.strokeStyle = 'rgba(255,201,77,0.50)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
@@ -294,7 +310,7 @@ export class Enemy {
     // —— tier 装饰：T1 小光环+光点 / T2 小皇冠+星星（分档只靠装饰不动体色）——
     // 枫岚拍板：小飞菌（bat）恒 T0 不画装饰（量最大的速杀小怪，装饰信息价值≈0、噪点大），
     // 仅渲染层抑制，TIER_MULT 数值倍率照常生效
-    if (this.tier >= 1 && !this.config.isBoss && this.config.id !== 'bat') {
+    if (this.tier >= 1 && !this.config.isBoss && !hideTierDecor) {
       this.drawTierDecor(ctx, r, this.tier, t);
     }
 
@@ -423,10 +439,10 @@ export class Enemy {
     const topY = r * topRatio;
 
     if (tier === 1) {
-      // 头顶小光环（悬浮 + 缓慢浮动；线宽随半径缩放，小怪不糊成实心条）
+      // 头顶小光环（悬浮 + 缓慢浮动；线宽随半径缩放且 ≥1.5px，小怪不糊成实心条）
       const haloY = topY - r * 0.35 + Math.sin(t * 1.6) * 2;
       ctx.strokeStyle = '#FFE08A';
-      ctx.lineWidth = Math.max(1.3, r * 0.13);
+      ctx.lineWidth = Math.max(1.5, r * 0.13);
       ctx.beginPath();
       ctx.ellipse(0, haloY, r * 0.55, r * 0.22, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -474,16 +490,17 @@ export class Enemy {
     }
   }
 
-  /** 小四角星 ✦ */
+  /** 小四角星 ✦（最小绝对尺寸：对角跨度 ≥2px） */
   private drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+    const s = Math.max(size, 1.1);
     ctx.save();
     ctx.translate(x, y);
     ctx.beginPath();
-    ctx.moveTo(0, -size);
-    ctx.quadraticCurveTo(size * 0.18, -size * 0.18, size, 0);
-    ctx.quadraticCurveTo(size * 0.18, size * 0.18, 0, size);
-    ctx.quadraticCurveTo(-size * 0.18, size * 0.18, -size, 0);
-    ctx.quadraticCurveTo(-size * 0.18, -size * 0.18, 0, -size);
+    ctx.moveTo(0, -s);
+    ctx.quadraticCurveTo(s * 0.18, -s * 0.18, s, 0);
+    ctx.quadraticCurveTo(s * 0.18, s * 0.18, 0, s);
+    ctx.quadraticCurveTo(-s * 0.18, s * 0.18, -s, 0);
+    ctx.quadraticCurveTo(-s * 0.18, -s * 0.18, 0, -s);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -525,6 +542,17 @@ export class Enemy {
   /** 小飞菌（原 bat）：小圆菌体 + 扑扇小翅 + 1 根短鞭毛（规范§2.2） */
   private drawGerm(ctx: CanvasRenderingContext2D, r: number, fill: string, pupil: string): void {
     const flap = Math.sin(platform.now() / 160 + this.id) * 0.3;
+
+    // 环走倾斜（相位对齐约束）：±0.15 rad 跟随瞬时速度方向 atan2(vy,vx)（含击退合成速度），
+    // 不锁固定 sin 相位——被击退"弹开又晃回"时倾斜方向与实际运动一致不穿帮；
+    // 倾斜符号按 id 奇偶取向（环绕方向顺/逆各半）。果冻呼吸+翼扇 160ms 各自独立节拍。
+    const v = Math.hypot(this.visVx, this.visVy);
+    ctx.save();
+    if (v > 4) {
+      const ang = Math.atan2(this.visVy, this.visVx);
+      const sign = this.id % 2 === 0 ? 1 : -1;
+      ctx.rotate(sign * 0.15 * Math.cos(ang));
+    }
     // 两侧扑扇小翅（浅紫半透明，翼缘圆头）
     ctx.fillStyle = 'rgba(228,218,255,0.85)';
     for (const s of [-1, 1]) {
@@ -567,6 +595,7 @@ export class Enemy {
     this.drawCuteHighlight(ctx, r);
     // 全组最大一号萌眼
     this.drawCuteFace(ctx, r, pupil, 'dot', 'rgba(255,150,170,0.45)', 0.34, 0.29);
+    ctx.restore(); // 侧倾变换收尾
   }
 
   /** 岩石魔像：软方砖 + 头顶双石揪揪（规范§2.3，裂纹已删） */
