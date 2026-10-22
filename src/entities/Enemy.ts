@@ -292,7 +292,9 @@ export class Enemy {
     ctx.restore();
 
     // —— tier 装饰：T1 小光环+光点 / T2 小皇冠+星星（分档只靠装饰不动体色）——
-    if (this.tier >= 1 && !this.config.isBoss) {
+    // 枫岚拍板：小飞菌（bat）恒 T0 不画装饰（量最大的速杀小怪，装饰信息价值≈0、噪点大），
+    // 仅渲染层抑制，TIER_MULT 数值倍率照常生效
+    if (this.tier >= 1 && !this.config.isBoss && this.config.id !== 'bat') {
       this.drawTierDecor(ctx, r, this.tier, t);
     }
 
