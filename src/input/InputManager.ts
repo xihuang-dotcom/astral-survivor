@@ -11,8 +11,6 @@ export interface AttackState {
   hold: boolean;   // 长按连发中（true 时 firing 持续为 true）；单击瞬间为 false
   aimX: number;    // 瞄准方向（归一化），从玩家指向触点/鼠标
   aimY: number;
-  /** 移动端轻点单发：方向由上层自动瞄准最近敌人（无敌人用最后朝向），此处向量仅兜底 */
-  autoAim?: boolean;
 }
 
 /**
@@ -373,7 +371,7 @@ export class InputManager {
       // 瞄准摇杆：轻点单发 vs 结束连发
       if (this.aimStick.touchId === id && this.aimStick.active) {
         const dur = performance.now() - this.aimStick.startTime;
-        // 轻点单发：<300ms 且位移<8px → bufferedAim 预输入一发（autoAim 由上层定方向）
+        // 轻点单发：<300ms 且位移<8px → 方向=落点方向（点哪打哪）
         if (
           !this.aimStick.firedOnce && !this.aimStick.aiming &&
           dur < this.tapThreshold && this.aimStick.maxDisp < this.dragDeadzone
@@ -453,11 +451,25 @@ export class InputManager {
       return { firing: false, hold: false, aimX, aimY };
     }
 
-    // 移动端右半屏：轻点单发（一次性，方向交给上层自动瞄准最近敌人）
+    // 移动端右半屏：轻点单发（方向=落点方向，枫岚：点哪打哪，不强制锁最近敌人）
     if (this.aimStick.firedOnce) {
       this.aimStick.firedOnce = false;
+      // 方向 = 玩家→落点（originX/Y 是 touchstart 落点）
+      const dx = this.aimStick.originX - playerScreen.x;
+      const dy = this.aimStick.originY - playerScreen.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 4) {
+        const aimX = dx / len;
+        const aimY = dy / len;
+        // 同步 lastAim（下次无输入时兜底）
+        this.lastAimX = aimX;
+        this.lastAimY = aimY;
+        this.hasLastAim = true;
+        return { firing: true, hold: false, aimX, aimY };
+      }
+      // 落点太近（<4px）：用最后朝向兜底
       const d = this.aimDir(playerScreen);
-      return { firing: true, hold: false, aimX: d.x, aimY: d.y, autoAim: true };
+      return { firing: true, hold: false, aimX: d.x, aimY: d.y };
     }
 
     // 右半屏瞄准/连发：aimDir 持续存在，按 Weapon 冷却节拍连射
@@ -593,10 +605,10 @@ export class InputManager {
   }
 
   /**
-   * 攻击方向指示器：从擦弹圈边缘发出的小箭头图标（枫岚：不要长线，刚出擦弹圈即可）。
-   * PC：鼠标瞄准时（attack.active 且非触屏）同样显示。
-   * 移动端：AimStick 拖动时显示，抬指淡出。
-   * 只画箭头本体：短柄+三角头，起点 grazeR+4，尖端 grazeR+34。透明度≤0.5 避让弹幕。
+   * 攻击方向指示器：从擦弹圈边缘发出的小箭头图标（枫岚：不要长线，刚出擦弹圈即可，线尽量短）。
+   * PC：鼠标按住瞄准时常显。
+   * 移动端：AimStick 拖动时显示，抬指 0.2s 淡出（fadeUntil），轻点单发也短暂显示落点方向。
+   * 只画箭头本体：短柄+三角头，起点 grazeR+4，尖端 grazeR+28（短柄版）。
    */
   public renderAimIndicator(
     ctx: CanvasRenderingContext2D,
@@ -605,22 +617,21 @@ export class InputManager {
   ): void {
     // PC 鼠标瞄准：attack.active 且 touchId === -1（鼠标）
     const isMouseAim = this.attack.active && this.attack.touchId === -1;
-    const isTouchAim = this.aimStick.active;
+    // 移动端：active 或抬指淡出中（aimStickAlpha 处理 fadeUntil）
+    const touchAlpha = this.aimStickAlpha();
 
     let dx: number, dy: number, alpha: number;
     if (isMouseAim) {
-      // PC：玩家 → 鼠标位置方向
       dx = this.attack.startX - playerScreen.x;
       dy = this.attack.startY - playerScreen.y;
-      alpha = 1; // 鼠标按住时常显
-    } else if (isTouchAim) {
-      // 移动端：AimStick 方向
+      alpha = 1;
+    } else if (touchAlpha > 0) {
       const d = this.aimDir(playerScreen);
       dx = d.x;
       dy = d.y;
-      alpha = this.aimStickAlpha();
+      alpha = touchAlpha;
     } else {
-      return; // 无瞄准输入，不画
+      return;
     }
 
     const len = Math.hypot(dx, dy);
@@ -629,7 +640,7 @@ export class InputManager {
     const ny = dy / len;
 
     const r0 = grazeR + 4;
-    const r1 = grazeR + 34;
+    const r1 = grazeR + 28; // 短柄版：尖端 grazeR+28（原 +34，枫岚要求线尽量短）
     const ang = Math.atan2(ny, nx);
     const tipX = playerScreen.x + nx * r1;
     const tipY = playerScreen.y + ny * r1;

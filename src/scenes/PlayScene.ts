@@ -512,8 +512,7 @@ export class PlayScene extends Scene {
     };
     const attack = this.game.input.getAttack(playerScreen);
     let fireAim = attack ? { x: attack.aimX, y: attack.aimY } : null;
-    // 移动端轻点单发：方向=自动瞄准最近敌人（无敌人则用最后朝向）
-    if (attack?.autoAim) fireAim = this.resolveTapAim();
+    // 轻点单发方向已改为落点方向（InputManager 内解析），此处不再走 autoAim
 
     for (const w of this.weapons) {
       // 只有单击（hold=false 的一次性 firing）才登记预输入；长按由 aimDir 驱动冷却节拍连射
@@ -701,30 +700,6 @@ export class PlayScene extends Scene {
       this.particles.emitBurst(this.player.x, this.player.y, '#ff5555', 30, 200, 3, 0.6);
       this.particles.emitBurst(this.player.x, this.player.y, '#ffffff', 15, 150, 2.5, 0.5);
     }
-  }
-
-  /**
-   * 轻点单发方向：自动瞄准最近敌人；无敌人则用最后朝向（最近瞄准方向，兜底朝右）。
-   * 只影响移动端轻点单发；长按连发用摇杆实时向量，PC 鼠标用指针方向。
-   */
-  private resolveTapAim(): { x: number; y: number } {
-    let best: Enemy | null = null;
-    let bestD = Infinity;
-    for (const e of this.enemies) {
-      if (e.dead) continue;
-      const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-      if (d < bestD) {
-        bestD = d;
-        best = e;
-      }
-    }
-    if (best) {
-      const dx = best.x - this.player.x;
-      const dy = best.y - this.player.y;
-      const len = Math.hypot(dx, dy);
-      if (len > 0.001) return { x: dx / len, y: dy / len };
-    }
-    return this.game.input.getLastAim() ?? { x: 1, y: 0 };
   }
 
   /* ========== 渲染 ========== */
