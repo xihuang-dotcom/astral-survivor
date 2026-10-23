@@ -4,6 +4,13 @@ import { SaveManager } from '../core/SaveData.js';
 import type { AssetManager } from '../core/AssetManager.js';
 
 export class Player {
+  /** 皮肤 id → 位图变体后缀（'' = 默认原图）。变体由 tools/gen_skin_variants.py 预生成 */
+  private static readonly SKIN_SPRITE_SUFFIX: Record<string, string> = {
+    default_pink: '',
+    dark_witch: '_dark',
+    azure_valkyrie: '_azure',
+  };
+
   public x = 0;
   public y = 0;
   public radius = 16;
@@ -96,9 +103,18 @@ export class Player {
   }
 
   public render(ctx: CanvasRenderingContext2D, screenX: number, screenY: number): void {
-    // 主角形象 A：优先 Q 版位图小人（player_stand / player_walk），失败回退矢量
-    const img = this.assets?.get('player_stand') ?? null;
-    const walkImg = this.assets?.get('player_walk') ?? null;
+    // 主角形象 A：优先 Q 版位图小人（按皮肤选变体），失败回退矢量
+    // 皮肤变体键：default_pink→原图 / dark_witch→_dark / azure_valkyrie→_azure
+    // 变体图加载失败 → 回退默认位图（不回退矢量，避免换肤把人换成矢量小人）
+    const suffix = Player.SKIN_SPRITE_SUFFIX[this.skin.id] ?? '';
+    const img =
+      (suffix ? this.assets?.get(`player_stand${suffix}`) : null) ??
+      this.assets?.get('player_stand') ??
+      null;
+    const walkImg =
+      (suffix ? this.assets?.get(`player_walk${suffix}`) : null) ??
+      this.assets?.get('player_walk') ??
+      null;
 
     ctx.save();
     ctx.translate(screenX, screenY);

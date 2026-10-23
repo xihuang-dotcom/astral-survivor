@@ -10,6 +10,10 @@ import portraitHeroUrl from '../assets/img/portrait_hero.jpg';
 import portraitBattleUrl from '../assets/img/portrait_battle.jpg';
 import playerStandUrl from '../assets/img/player_stand.png';
 import playerWalkUrl from '../assets/img/player_walk.png';
+import playerStandDarkUrl from '../assets/img/player_stand_dark.png';
+import playerWalkDarkUrl from '../assets/img/player_walk_dark.png';
+import playerStandAzureUrl from '../assets/img/player_stand_azure.png';
+import playerWalkAzureUrl from '../assets/img/player_walk_azure.png';
 import type { AssetSpec } from '../core/AssetManager.js';
 
 export const ASSET_MANIFEST: AssetSpec[] = [
@@ -20,4 +24,10 @@ export const ASSET_MANIFEST: AssetSpec[] = [
   // 主角形象 A：Q版战斗小人（色键抠图 PNG，player_stand 默认/ player_walk 移动）
   { key: 'player_stand', url: playerStandUrl, group: 'boot' },
   { key: 'player_walk', url: playerWalkUrl, group: 'boot', optional: true },
+  // 皮肤变体位图（tools/gen_skin_variants.py PIL 预生成，运行时零开销）：
+  // _dark=暗夜幽蝶 _azure=苍蓝极光；optional，加载失败渲染层回退默认位图
+  { key: 'player_stand_dark', url: playerStandDarkUrl, group: 'boot', optional: true },
+  { key: 'player_walk_dark', url: playerWalkDarkUrl, group: 'boot', optional: true },
+  { key: 'player_stand_azure', url: playerStandAzureUrl, group: 'boot', optional: true },
+  { key: 'player_walk_azure', url: playerWalkAzureUrl, group: 'boot', optional: true },
 ];
