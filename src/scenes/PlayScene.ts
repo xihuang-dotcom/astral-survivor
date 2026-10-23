@@ -8,6 +8,8 @@ import { Weapon } from '../entities/Weapon.js';
 import { MagicMissile } from '../entities/MagicMissile.js';
 import { OrbitalWeapon } from '../entities/OrbitalWeapon.js';
 import { LightningWeapon } from '../entities/LightningWeapon.js';
+import { ChainFrost } from '../entities/ChainFrost.js';
+import { BladeCircle } from '../entities/BladeCircle.js';
 import { Spawner } from '../systems/Spawner.js';
 import { ParticleSystem } from '../systems/ParticleSystem.js';
 import { DamageTextPool } from '../utils/DamageText.js';
@@ -287,6 +289,14 @@ export class PlayScene extends Scene {
     // 吞掉弹窗出现前已按住的手指的抬起事件，且 400ms 内点击一律忽略（看清楚再选）
     this.game.swallowActiveTouches();
     this.upgradeClickReadyAt = performance.now() + 400;
+    this.upgradeOptions = this.pickUpgradeOptions(this.buildUpgradePool());
+  }
+
+  /**
+   * 构建本次升级完整候选池（与「抽 3」分离，便于取证/调试直接取整池真实卡）。
+   * 每把武器 3 类独立强化 + 新武器卡 + 功能卡/被动卡。
+   */
+  private buildUpgradePool(): UpgradeOption[] {
     const pool: UpgradeOption[] = [];
 
     // 每把武器提供 3 类独立强化（枫岚：加攻速 / 加伤害 / 连发，不要大锅烩）：
@@ -307,28 +317,63 @@ export class PlayScene extends Scene {
         },
       });
 
-      // ② 攻速强化：冷却 ×0.88（约 -12%）
-      const curCd = Math.max(Weapon.MIN_COOLDOWN, w.config.cooldown * Math.pow(0.88, w.speedBonus));
-      const nextCd = Math.max(Weapon.MIN_COOLDOWN, w.config.cooldown * Math.pow(0.88, w.speedBonus + 1));
-      pool.push({
-        title: `⚡ 攻速强化: ${wname}`,
-        desc: '攻击间隔缩短，输出节拍更密',
-        statLines: [`冷却: ${curCd.toFixed(2)}s → ${nextCd.toFixed(2)}s`],
-        apply: () => {
-          w.speedBonus += 1;
-          w.level += 1;
-          this.damageTexts.add(this.player.x, this.player.y - 25, `${wname} 攻速提升!`, '#8be9fd');
-        },
-      });
+      // ② 攻速强化：冷却 ×0.88（约 -12%）；旋转飞刃=角速度 ×1.15
+      if (w instanceof BladeCircle) {
+        const curAng = w.angularSpeed;
+        const nextAng = w.config.projectileSpeed * Math.pow(1.15, w.speedBonus + 1);
+        pool.push({
+          title: `⚡ 攻速强化: ${wname}`,
+          desc: '飞刃转速提升，切割节拍更密',
+          statLines: [`角速度: ${curAng.toFixed(2)} → ${nextAng.toFixed(2)} rad/s`],
+          apply: () => {
+            w.speedBonus += 1;
+            w.level += 1;
+            this.damageTexts.add(this.player.x, this.player.y - 25, `${wname} 转速提升!`, '#8be9fd');
+          },
+        });
+      } else {
+        const curCd = Math.max(Weapon.MIN_COOLDOWN, w.config.cooldown * Math.pow(0.88, w.speedBonus));
+        const nextCd = Math.max(Weapon.MIN_COOLDOWN, w.config.cooldown * Math.pow(0.88, w.speedBonus + 1));
+        pool.push({
+          title: `⚡ 攻速强化: ${wname}`,
+          desc: '攻击间隔缩短，输出节拍更密',
+          statLines: [`冷却: ${curCd.toFixed(2)}s → ${nextCd.toFixed(2)}s`],
+          apply: () => {
+            w.speedBonus += 1;
+            w.level += 1;
+            this.damageTexts.add(this.player.x, this.player.y - 25, `${wname} 攻速提升!`, '#8be9fd');
+          },
+        });
+      }
 
-      // ③ 连发强化：+1 发/目标（飞弹=平行多发，法球=+1 球，神雷=+1 落点）
-      const curCnt = w.config.projectileCount + w.countBonus;
-      const cntDesc =
-        w instanceof OrbitalWeapon ? '环绕法球数量 +1' : w instanceof LightningWeapon ? '雷击目标 +1' : '每次多发 1 枚平行飞弹';
+      // ③ 连发强化：+1 发/目标（飞弹=平行多发，法球=+1 球，神雷=+1 落点，冰冻链=弹跳+1，飞刃=+1 刃）
+      let cntDesc: string;
+      let cntStatLines: string[];
+      if (w instanceof ChainFrost) {
+        const curT = w.chainTargets;
+        cntDesc = '弹跳目标数 +1（链条更长）';
+        cntStatLines = [`弹跳目标: ${curT} → ${curT + 1}`];
+      } else if (w instanceof BladeCircle) {
+        const curB = w.bladeCount;
+        cntDesc = '环绕飞刃数量 +1';
+        cntStatLines = [`刃数: ${curB} → ${curB + 1}`];
+      } else if (w instanceof OrbitalWeapon) {
+        const curCnt = w.config.projectileCount + w.countBonus;
+        cntDesc = '环绕法球数量 +1';
+        cntStatLines = [`连发数: ${curCnt} → ${curCnt + 1}`];
+      } else if (w instanceof LightningWeapon) {
+        const curCnt = w.config.projectileCount + w.countBonus;
+        cntDesc = '雷击目标 +1';
+        cntStatLines = [`连发数: ${curCnt} → ${curCnt + 1}`];
+      } else {
+        const curCnt = w.config.projectileCount + w.countBonus;
+        cntDesc = '每次多发 1 枚平行飞弹';
+        cntStatLines = [`连发数: ${curCnt} → ${curCnt + 1}`];
+      }
       pool.push({
         title: `🔱 连发强化: ${wname}`,
         desc: cntDesc,
-        statLines: [`连发数: ${curCnt} → ${curCnt + 1}`],
+        statLines: cntStatLines,
         apply: () => {
           w.countBonus += 1;
           w.level += 1;
@@ -359,6 +404,31 @@ export class PlayScene extends Scene {
         },
       });
     }
+    // 首批扩展武器（调研定稿 §3.2）
+    if (!this.weapons.some((w) => w instanceof ChainFrost)) {
+      pool.push({
+        title: '❄️ 获得新武器: 冰冻链 (Lv.1)',
+        desc: '命中弹跳 3 目标并减速 25%，封锁怪群走位',
+        apply: () => {
+          if (this.weapons.some((w) => w instanceof ChainFrost)) return; // 防重入
+          this.weapons.push(new ChainFrost());
+          this.damageTexts.add(this.player.x, this.player.y - 25, '领悟: 冰冻链!', '#8be9fd');
+        },
+      });
+    }
+    if (!this.weapons.some((w) => w instanceof BladeCircle)) {
+      pool.push({
+        title: '🌀 获得新武器: 旋转飞刃 (Lv.1)',
+        desc: '2 刃环绕穿透切割，持续绞杀贴身怪',
+        apply: () => {
+          if (this.weapons.some((w) => w instanceof BladeCircle)) return; // 防重入
+          const blade = new BladeCircle();
+          blade.playerRef = this.player;
+          this.weapons.push(blade);
+          this.damageTexts.add(this.player.x, this.player.y - 25, '领悟: 旋转飞刃!', '#50fa7b');
+        },
+      });
+    }
 
     pool.push({
       title: '🍃 疾风步法: 游走身法',
@@ -380,13 +450,87 @@ export class PlayScene extends Scene {
       },
     });
 
-    // N5：Fisher-Yates 无偏洗牌（sort(() => 0.5 - Math.random()) 有统计偏差）
-    const shuffled = [...pool];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    // —— 被动升级卡 ×3（调研定稿 §3.2；不做地面拾取，纯升级卡形态）——
+
+    // 🛡 荆棘甲：接触反伤（仅接触伤害反伤，弹幕不反——调研 §2.2 裁定）
+    // 叠层 +10%/层，封顶 3 层
+    if (this.player.thornsLayers < 3) {
+      const curRate = this.player.thornsRate;
+      const nextRate = this.player.thornsLayers === 0 ? 0.25 : curRate + 0.1;
+      pool.push({
+        title: '🛡 荆棘甲: 反伤之刺',
+        desc: '被怪撞击时，将接触伤害的 25% 反刺给该怪',
+        statLines: [
+          `反伤: ${Math.round(curRate * 100)}% → ${Math.round(nextRate * 100)}% (接触伤害×${nextRate.toFixed(2)})`,
+          `层数: ${this.player.thornsLayers} → ${this.player.thornsLayers + 1} / 3`,
+        ],
+        apply: () => {
+          this.player.thornsLayers = Math.min(3, this.player.thornsLayers + 1);
+          this.damageTexts.add(this.player.x, this.player.y - 25, '荆棘反伤!', '#50fa7b');
+        },
+      });
     }
-    this.upgradeOptions = shuffled.slice(0, 3);
+
+    // 📖 星辰智慧：经验加成 +15%/层，封顶 3 层
+    if (this.player.expBonusLayers < 3) {
+      const curBonus = this.player.expBonus;
+      const nextBonus = curBonus + 0.15;
+      pool.push({
+        title: '📖 星辰智慧: 经验加成',
+        desc: '击杀经验 +15%，升级更快',
+        statLines: [
+          `经验加成: +${Math.round(curBonus * 100)}% → +${Math.round(nextBonus * 100)}%`,
+          `层数: ${this.player.expBonusLayers} → ${this.player.expBonusLayers + 1} / 3`,
+        ],
+        apply: () => {
+          this.player.expBonusLayers = Math.min(3, this.player.expBonusLayers + 1);
+          this.damageTexts.add(this.player.x, this.player.y - 25, '经验加成!', '#34d399');
+        },
+      });
+    }
+
+    // ✨ 不灭誓约：复活（每局 1 次，硬编码不可叠；持有中或已触发过都不进池）
+    if (!this.player.reviveReady && !this.player.reviveUsed) {
+      pool.push({
+        title: '✨ 不灭誓约: 复活',
+        desc: '死亡时原地复活并回 30% 生命（每局仅 1 次）',
+        statLines: ['复活: 0 → 1 次', '复活回血: 30% HP + 2s 无敌'],
+        apply: () => {
+          this.player.reviveReady = true;
+          this.damageTexts.add(this.player.x, this.player.y - 25, '不灭誓约!', '#ffd700');
+        },
+      });
+    }
+
+    return pool;
+  }
+
+  /**
+   * 加权无放回抽 3 张：「获得新武器」卡权重 ×1.5（调研 §2.1：新武器见卡率），
+   * 其余卡权重 1（与疾风步法等同级）。替代原均匀洗牌，防双卡同屏/重复 apply。
+   */
+  private pickUpgradeOptions(pool: UpgradeOption[]): UpgradeOption[] {
+    const weighted = pool.map((opt) => ({
+      opt,
+      w: opt.title.includes('获得新武器') ? 1.5 : 1,
+    }));
+    const picked: UpgradeOption[] = [];
+    for (let n = 0; n < 3 && weighted.length > 0; n++) {
+      let total = 0;
+      for (const item of weighted) total += item.w;
+      let r = Math.random() * total;
+      let idx = weighted.length - 1;
+      for (let i = 0; i < weighted.length; i++) {
+        r -= weighted[i].w;
+        if (r <= 0) {
+          idx = i;
+          break;
+        }
+      }
+      picked.push(weighted[idx].opt);
+      weighted.splice(idx, 1);
+    }
+    return picked;
   }
 
   private onEnemyHit = (enemy: Enemy, damage: number, fromX?: number, fromY?: number): void => {
@@ -659,6 +803,15 @@ export class PlayScene extends Scene {
           this.damageFlashTime = 0.25;
           this.player.hitFlashTime = 0.15;
           this.contactDamageCooldown = 0.45;
+          // 荆棘反伤：接触伤害 × thornsRate 反给该怪（仅接触，弹幕不反——调研 §2.2）
+          if (this.player.thornsRate > 0) {
+            const reflect = Math.round(e.contactDamage * this.player.thornsRate);
+            if (reflect > 0) {
+              e.takeDamage(reflect); // 无击退：不传 fromX/fromY
+              this.damageTexts.add(e.x, e.y - 10, `${reflect} 荆棘`, '#50fa7b');
+              this.particles.emitBurst(e.x, e.y, '#50fa7b', 4, 90, 2, 0.25);
+            }
+          }
           break;
         }
       }
@@ -671,8 +824,10 @@ export class PlayScene extends Scene {
       // 体验快改（用户拍板：拾取物"不飞直加"）——击杀即时入账，死亡位飘字。
       // 不再创建 ExpGem/GoldCoin 飞行实体：飞行轨迹视觉上像怪冲撞（体验红线：拾取物和怪物混淆=返工）。
       if (e.expReward > 0) {
-        this.player.exp += e.expReward;
-        this.damageTexts.add(e.x, e.y - 8, `+${e.expReward} EXP`, '#34d399');
+        // 星辰智慧：经验加成乘区 ×(1+expBonus)（被动卡）
+        const expGain = Math.round(e.expReward * (1 + this.player.expBonus));
+        this.player.exp += expGain;
+        this.damageTexts.add(e.x, e.y - 8, `+${expGain} EXP`, '#34d399');
       }
       let goldDrop = 0;
       if (e.config.isBoss) {
@@ -772,11 +927,24 @@ export class PlayScene extends Scene {
 
     // 死亡两段式：先粒子爆散+去色 0.6s，再弹结算（递减在 update 开头处理）
     if (this.player.hp <= 0 && this.dyingTimer <= 0 && !this.gameOver) {
-      this.dyingTimer = 0.6;
-      this.game.camera.shake(0.5);
-      // 死亡粒子爆散
-      this.particles.emitBurst(this.player.x, this.player.y, '#ff5555', 30, 200, 3, 0.6);
-      this.particles.emitBurst(this.player.x, this.player.y, '#ffffff', 15, 150, 2.5, 0.5);
+      // 不灭誓约：死亡结算前触发复活（每局 1 次，硬编码不可叠）
+      if (this.player.reviveReady) {
+        this.player.reviveReady = false;
+        this.player.reviveUsed = true;
+        this.player.hp = Math.round(this.player.maxHp * 0.3);
+        this.player.invincibleTime = 2; // 复活后 2s 无敌
+        this.damageTexts.add(this.player.x, this.player.y - 25, '✨ 不灭誓约·复活!', '#ffd700');
+        this.particles.emitBurst(this.player.x, this.player.y, '#ffd700', 24, 180, 3, 0.55);
+        this.particles.emitBurst(this.player.x, this.player.y, '#ffffff', 12, 140, 2.5, 0.45);
+        this.game.camera.shake(0.4);
+        this.screenFlashTime = 0.2;
+      } else {
+        this.dyingTimer = 0.6;
+        this.game.camera.shake(0.5);
+        // 死亡粒子爆散
+        this.particles.emitBurst(this.player.x, this.player.y, '#ff5555', 30, 200, 3, 0.6);
+        this.particles.emitBurst(this.player.x, this.player.y, '#ffffff', 15, 150, 2.5, 0.5);
+      }
     }
   }
 

@@ -30,6 +30,10 @@ export class Enemy {
   public hpBarTimer = 0;
   /** 身体擦弹防刷冷却（每敌人独立 0.4s 节拍，步骤1 提前引入） */
   public bodyGrazeCd = 0;
+  /** 减速剩余时长（秒）——冰冻链 debuff；归零恢复原速 */
+  public slowTimer = 0;
+  /** 减速移速乘区（1=原速；0.75=减速 25%）——与 slowTimer 成对出现 */
+  public slowMul = 1;
 
   /**
    * 对象池复用时必须调用 reset() 彻底初始化
@@ -54,6 +58,9 @@ export class Enemy {
     this.hitFlash = 0;
     this.hpBarTimer = 0;
     this.bodyGrazeCd = 0;
+    // 减速 debuff 清零（对象池复用防幽灵状态——调研 §2.3）
+    this.slowTimer = 0;
+    this.slowMul = 1;
     this.isElite = false;
     this.dead = false;
     // 行为状态机清零
@@ -77,6 +84,23 @@ export class Enemy {
   private visVy = 0;
   /** 本帧是否想发射子弹（archer），由 PlayScene 消费后清零 */
   public wantShoot = false;
+
+  /** 生效移速：基础速度 × 减速乘区（所有行为模式统一走这里） */
+  private get moveSpeed(): number {
+    return this.config.speed * this.slowMul;
+  }
+
+  /**
+   * 施加减速 debuff（冰冻链用）。
+   * @param slowAmount 减速比例 0~1：0.25 = 减速 25%（移速 ×0.75）。
+   *                   取语义是「减速掉多少」而非「剩多少」——与调研定稿「减速 25%」对齐。
+   * @param duration 持续秒数（重复命中取更长时长，减速幅度取更强，不叠乘）
+   */
+  public applySlow(slowAmount: number, duration: number): void {
+    const mul = Math.max(0, 1 - slowAmount);
+    this.slowMul = this.slowTimer > 0 ? Math.min(this.slowMul, mul) : mul;
+    this.slowTimer = Math.max(this.slowTimer, duration);
+  }
 
   /** 射手怪锁定的射击方向（wantShoot 为 true 时有效） */
   public get shootDir(): { x: number; y: number } {
@@ -106,8 +130,8 @@ export class Enemy {
       case 'chase':
       default:
         if (dist > 1) {
-          this.x += nx * this.config.speed * dt;
-          this.y += ny * this.config.speed * dt;
+          this.x += nx * this.moveSpeed * dt;
+          this.y += ny * this.moveSpeed * dt;
         }
         break;
     }
@@ -127,6 +151,14 @@ export class Enemy {
     if (this.hitFlash > 0) this.hitFlash -= dt;
     if (this.hpBarTimer > 0) this.hpBarTimer -= dt;
     if (this.bodyGrazeCd > 0) this.bodyGrazeCd -= dt;
+    // 减速走表：归零恢复原速
+    if (this.slowTimer > 0) {
+      this.slowTimer -= dt;
+      if (this.slowTimer <= 0) {
+        this.slowTimer = 0;
+        this.slowMul = 1;
+      }
+    }
 
     // 渲染用瞬时速度（本帧实际位移/dt，行为+击退合成；只动画皮不动骨相）
     if (dt > 0) {
@@ -143,16 +175,16 @@ export class Enemy {
     this.aiTimer -= dt;
     if (this.aiState === 0) {
       // 追击
-      this.x += nx * this.config.speed * dt;
-      this.y += ny * this.config.speed * dt;
+      this.x += nx * this.moveSpeed * dt;
+      this.y += ny * this.moveSpeed * dt;
       if (dist < 260) {
         this.aiState = 1;
         this.aiTimer = 0.6;
       }
     } else if (this.aiState === 1) {
       // 蓄力：减速 creep + 闪红
-      this.x += nx * this.config.speed * 0.25 * dt;
-      this.y += ny * this.config.speed * 0.25 * dt;
+      this.x += nx * this.moveSpeed * 0.25 * dt;
+      this.y += ny * this.moveSpeed * 0.25 * dt;
       this.hitFlash = 0.05; // 持续闪烁预警
       if (this.aiTimer <= 0) {
         this.aiState = 2;
@@ -162,8 +194,8 @@ export class Enemy {
       }
     } else {
       // 突刺：3.2 倍速直线冲锋
-      this.x += this.aiDirX * this.config.speed * 3.2 * dt;
-      this.y += this.aiDirY * this.config.speed * 3.2 * dt;
+      this.x += this.aiDirX * this.moveSpeed * 3.2 * dt;
+      this.y += this.aiDirY * this.moveSpeed * 3.2 * dt;
       if (this.aiTimer <= 0) {
         this.aiState = 0;
         this.aiTimer = 1.2; // 突刺后短暂硬直
@@ -179,17 +211,17 @@ export class Enemy {
     const ideal = 310;
     if (dist < ideal - 40) {
       // 太近，后退拉开
-      this.x -= nx * this.config.speed * dt;
-      this.y -= ny * this.config.speed * dt;
+      this.x -= nx * this.moveSpeed * dt;
+      this.y -= ny * this.moveSpeed * dt;
     } else if (dist > ideal + 40) {
       // 太远，追击
-      this.x += nx * this.config.speed * dt;
-      this.y += ny * this.config.speed * dt;
+      this.x += nx * this.moveSpeed * dt;
+      this.y += ny * this.moveSpeed * dt;
     } else {
       // 合适距离，左右横移走位
       const t = platform.now() / 1000 + this.id;
-      this.x += Math.cos(t * 1.5) * this.config.speed * 0.7 * dt;
-      this.y += ny * this.config.speed * 0.2 * dt;
+      this.x += Math.cos(t * 1.5) * this.moveSpeed * 0.7 * dt;
+      this.y += ny * this.moveSpeed * 0.2 * dt;
     }
 
     this.aiTimer -= dt;
@@ -214,8 +246,8 @@ export class Enemy {
     // 径向修正：太远靠近、太近拉开
     const radial = dist > targetR + 20 ? 0.6 : dist < targetR - 20 ? -0.6 : 0;
 
-    this.x += (tx * 0.9 + nx * radial) * this.config.speed * dt;
-    this.y += (ty * 0.9 + ny * radial) * this.config.speed * dt;
+    this.x += (tx * 0.9 + nx * radial) * this.moveSpeed * dt;
+    this.y += (ty * 0.9 + ny * radial) * this.moveSpeed * dt;
   }
 
   public takeDamage(
@@ -325,6 +357,15 @@ export class Enemy {
       ctx.font = 'bold 14px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('!', 0, -r - 12);
+    }
+
+    // 减速 debuff 视觉：冰蓝细环（克制，不抢怪物可读性——调研红线）
+    if (this.slowTimer > 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(139, 233, 253, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
 
     // 头顶血条（受击后 2s 显示，高 tier 常显）

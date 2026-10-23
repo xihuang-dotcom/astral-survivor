@@ -51,4 +51,28 @@ export const WEAPON_TYPES: Record<string, WeaponConfig> = {
     range: 500,
     color: '#f1fa8c',
   },
+  // —— 首批扩展武器（调研定稿 2026-10-23 §3.2）——
+  chainFrost: {
+    id: 'chainFrost',
+    name: '冰冻链',
+    description: '命中弹跳 3 目标并减速，封锁怪群走位',
+    damage: 2, // TODO(design): 待数值定稿确认
+    cooldown: 0.9, // TODO(design): 待数值定稿确认（过 Weapon.MIN_COOLDOWN=0.2 红线）
+    projectileSpeed: 480, // TODO(design): 待数值定稿确认
+    projectileCount: 1,
+    range: 600, // TODO(design): 待数值定稿确认（弹道存活距离）
+    color: '#8be9fd', // 冰蓝
+  },
+  bladeCircle: {
+    id: 'bladeCircle',
+    name: '旋转飞刃',
+    description: '环绕自身旋转的穿透飞刃，持续切割贴身怪',
+    damage: 1.5, // TODO(design): 待数值定稿确认
+    cooldown: 0.1, // 持续存在（开火节拍无意义，同法球）
+    projectileSpeed: 2.8, // 角速度 (rad/s) — TODO(design): 待数值定稿确认
+    projectileCount: 2, // 初始 2 刃
+    range: 70, // 旋转半径 — TODO(design): 待数值定稿确认（比法球 62 更远）
+    color: '#50fa7b',
+    hitCooldown: 0.4, // 穿透节拍：同一怪 0.4s 受击一次 — TODO(design): 待数值定稿确认
+  },
 };
