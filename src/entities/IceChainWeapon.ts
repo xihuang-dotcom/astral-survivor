@@ -119,8 +119,12 @@ export class IceChainWeapon extends Weapon {
     const slowDuration = cfg.slowDuration ?? 1.2;
 
     const hitIds = new Set<number>([first.id]);
-    // 首目标：全额伤害 + 减速（不叠只刷新）
-    onHit(first, baseDamage, fromX, fromY, HIT_FX);
+    // 链跳取整口径（定稿裁定 floor）：floor(max(1, ·))，官方生效 3/2/1——
+    // 防 round 把 1.92→2 反超 2.4→2 的「第 3 跳比第 2 跳疼」衰减叙事破碎。
+    // 在链跳路径预 floor 后再传 onHit，避免与 onEnemyHit 全局 round 双重取整；
+    // 其余武器不受影响。chainDecay=0.80 常量不变（理论 3→2.4→1.92）。
+    // n=1 也走 floor（白板 3 为整数，行为不变）。
+    onHit(first, Math.max(1, Math.floor(baseDamage)), fromX, fromY, HIT_FX);
     first.applySlow(slowAmount, slowDuration);
     this.links.push({ x1: fromX, y1: fromY, x2: first.x, y2: first.y, life: LINK_LIFE });
 
@@ -144,7 +148,7 @@ export class IceChainWeapon extends Weapon {
       if (!best) break;
 
       dmg *= decay;
-      onHit(best, dmg, prevX, prevY, HIT_FX);
+      onHit(best, Math.max(1, Math.floor(dmg)), prevX, prevY, HIT_FX);
       best.applySlow(slowAmount, slowDuration);
       hitIds.add(best.id);
       this.links.push({ x1: prevX, y1: prevY, x2: best.x, y2: best.y, life: LINK_LIFE });

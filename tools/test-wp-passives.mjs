@@ -98,6 +98,36 @@ const result = await page.evaluate(async () => {
   cf.countBonus = 1;
   out.chainTargetsUp = cf.chainTargets; // 4
 
+  // —— ⑤b 链跳伤害 floor 严格递减（定稿裁定：官方生效 3→2→1）——
+  cf.countBonus = 0;
+  cf.damageBonus = 0;
+  const alive = s.enemies.filter((e) => !e.dead);
+  if (alive.length >= 3) {
+    // 聚 3 只靶怪、其余移开，保证 3 跳都触发；调生产 bounce 抓每跳伤害
+    alive.forEach((e, i) => {
+      if (i < 3) {
+        e.x = 100 + i * 15;
+        e.y = 100;
+        e.hp = 999;
+        e.maxHp = 999;
+      } else {
+        e.x = 5000;
+        e.y = 5000;
+      }
+    });
+    const hops = [];
+    const capture = (e, dmg) => {
+      hops.push(dmg);
+      e.hp = 999; // 防打死导致断链
+    };
+    cf.bounce(alive[0], cf.config.damage, 100, 100, s.enemies, capture);
+    out.chainHops = hops;
+    out.chainHopsExact = JSON.stringify(hops) === '[3,2,1]';
+    out.chainHopsStrict = hops.length === 3 && hops[0] > hops[1] && hops[1] > hops[2];
+  } else {
+    out.chainHops = 'need 3 enemies';
+  }
+
   // —— ⑥ 飞刃：转速 +0.3/级 cap 7.0 + config 值 ——
   const bcCard = pool.find((o) => o.title.includes('旋转飞刃'));
   if (bcCard) bcCard.apply();
@@ -152,6 +182,8 @@ ok('slow no-stack refresh', result.slow?.mul === 0.75 && Math.abs(result.slow?.t
 ok('slow expire/reset', result.slowExpired?.mul === 1 && result.slowReset?.mul === 1 && result.slowReset?.timer === 0);
 ok('iceChain config', result.iceConfig?.damage === 3 && result.iceConfig?.cooldown === 1.4 && result.iceConfig?.range === 550 && result.iceConfig?.color === '#74d4ff' && result.iceConfig?.chainRange === 220 && result.iceConfig?.chainDecay === 0.8);
 ok('chain targets 3→4', result.chainTargetsBase === 3 && result.chainTargetsUp === 4);
+ok('chain hops floor 3/2/1', result.chainHopsExact === true);
+ok('chain hops strict decreasing', result.chainHopsStrict === true);
 ok('blade config', result.bladeConfig?.damage === 2.2 && result.bladeConfig?.hitCooldown === 0.35 && result.bladeConfig?.angularSpeed === 4 && result.bladeConfig?.range === 78 && result.bladeConfig?.color === '#ffb86c' && result.bladeConfig?.knockback === 0);
 ok('blade ang +0.3', Math.abs((result.blade1?.ang ?? 0) - 4.3) < 1e-9);
 ok('blade ang cap 7', Math.abs((result.bladeCap?.ang ?? 0) - 7.0) < 1e-9 && result.bladeCap?.capped === true);
