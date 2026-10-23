@@ -3,11 +3,24 @@ import { Enemy } from './Enemy.js';
 import { Player } from './Player.js';
 import type { InputVector } from '../input/InputManager.js';
 
+/** 命中反馈旁路参数（工程对齐 E5：飞刃 knockback=0 / 冰链冰晶粒子） */
+export interface HitFx {
+  /** 击退力度；0 = 无击退（飞刃）；缺省 = 默认 160 */
+  knockbackPower?: number;
+  /** 命中粒子颜色（缺省 #f1fa8c） */
+  particleColor?: string;
+  /** 命中粒子数量（缺省 5） */
+  particleCount?: number;
+  /** 命中粒子速度（缺省 90） */
+  particleSpeed?: number;
+}
+
 export type OnHitCallback = (
   enemy: Enemy,
   damage: number,
   fromX?: number,
-  fromY?: number
+  fromY?: number,
+  fx?: HitFx
 ) => void;
 
 /** 瞄准方向：手动武器开火用；null 表示没有开火输入 */

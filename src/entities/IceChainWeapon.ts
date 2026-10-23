@@ -1,20 +1,14 @@
-import { Weapon, type AimDir } from './Weapon.js';
+import { Weapon, type AimDir, type HitFx } from './Weapon.js';
 import { Enemy } from './Enemy.js';
 import { Player } from './Player.js';
 import { WEAPON_TYPES } from '../config/weapons.js';
 
-// —— 机制参数（调研定稿 2026-10-23 §3.2 已锁，不要改）——
-/** 链距半径：只弹到上一跳落点该半径内的未命中敌人 */
-const CHAIN_RADIUS = 200;
-/** 每跳伤害衰减 ×0.8（第 2 跳 80%、第 3 跳 64%）—— TODO(design): 待设计确认 */
-const CHAIN_DAMAGE_FALLOFF = 0.8;
-/** 每跳命中的减速：25% / 1.2s */
-const SLOW_AMOUNT = 0.25;
-const SLOW_DURATION = 1.2;
-/** 链条绘制寿命（秒）——0.2s 内淡出 */
-const LINK_LIFE = 0.2;
-/** 链条透明度上限（调研红线：不得抢怪物可读性） */
-const LINK_ALPHA_MAX = 0.7;
+/** 链条绘制透明度上限（红线 ≤0.7 → 定稿定 0.55） */
+const LINK_ALPHA_MAX = 0.55;
+/** 链条线寿命（秒）——定稿 0.15s 内淡出 */
+const LINK_LIFE = 0.15;
+/** 命中冰晶粒子（定稿 §3.2 视觉行：4 个 / 110 速） */
+const HIT_FX: HitFx = { particleColor: '#74d4ff', particleCount: 4, particleSpeed: 110 };
 
 interface ChainProjectile {
   x: number;
@@ -35,40 +29,38 @@ interface ChainLink {
 }
 
 /**
- * 冰冻链（手动瞄准武器）
- * 直线弹道复用 MagicMissile 模式；命中后弹跳到附近未命中敌人（最多 3 目标），
- * 每跳命中施加减速 25%/1.2s，弹跳伤害 ×0.8/跳。
- * 与飞弹区分：伤害更低、攻速更慢，价值在链条控场（减速）而非单体点杀。
+ * 冰霜锁链 iceChain（手动瞄准武器，数值定稿 2026-10-24 §3）
+ * 直线弹道复用 MagicMissile 模式；命中后弹跳到附近未命中敌人（chainTargets，含首目标），
+ * 每跳命中施加减速（不叠只刷新）并按 chainDecay 衰减伤害。
+ * 机制锁定：3 跳 / 减速 25%×1.2s——只调 config 数字，不改锁定语义。
  */
-export class ChainFrost extends Weapon {
-  /** 弹跳目标数基数（含首目标；连发强化 countBonus 每级 +1） */
-  public static readonly BASE_CHAIN_TARGETS = 3;
-
+export class IceChainWeapon extends Weapon {
   private projectiles: ChainProjectile[] = [];
-  /** 链条视觉段（0.2s 淡出，透明度 ≤0.7） */
+  /** 链条视觉段（0.15s 淡出，透明度 ≤0.55） */
   private links: ChainLink[] = [];
 
   constructor() {
-    super(WEAPON_TYPES.chainFrost, true);
+    super(WEAPON_TYPES.iceChain, true);
   }
 
-  /** 当前弹跳目标数上限（含首目标） */
+  /** 当前弹跳目标数上限（含首目标）：config.chainTargets + countBonus */
   public get chainTargets(): number {
-    return ChainFrost.BASE_CHAIN_TARGETS + this.countBonus;
+    return (this.config.chainTargets ?? 3) + this.countBonus;
   }
 
   protected fire(player: Player, _enemies: Enemy[], aimDir: AimDir): boolean {
     if (!aimDir) return false;
 
-    // countBonus 映射为弹跳目标数（连发强化卡 → 弹跳数+1），不加投射物
+    // countBonus 映射为弹跳目标数（弹跳强化卡 → 弹跳数+1），不加平行链弹
     const dmg = this.config.damage + this.damageBonus;
     const baseAngle = Math.atan2(aimDir.y, aimDir.x);
+    const speed = this.config.projectileSpeed;
     this.projectiles.push({
       x: player.x,
       y: player.y,
-      vx: Math.cos(baseAngle) * this.config.projectileSpeed,
-      vy: Math.sin(baseAngle) * this.config.projectileSpeed,
-      life: this.config.range / this.config.projectileSpeed,
+      vx: Math.cos(baseAngle) * speed,
+      vy: Math.sin(baseAngle) * speed,
+      life: this.config.range / speed,
       damage: dmg,
       radius: 7,
     });
@@ -78,7 +70,7 @@ export class ChainFrost extends Weapon {
   public updateProjectiles(
     dt: number,
     enemies: Enemy[],
-    onHit: (enemy: Enemy, damage: number, fromX?: number, fromY?: number) => void
+    onHit: (enemy: Enemy, damage: number, fromX?: number, fromY?: number, fx?: HitFx) => void
   ): void {
     // 链条视觉走表淡出
     for (let i = this.links.length - 1; i >= 0; i--) {
@@ -111,19 +103,25 @@ export class ChainFrost extends Weapon {
     }
   }
 
-  /** 命中弹跳：首目标全额，之后每跳 ×0.8，最多 chainTargets 个目标 */
+  /** 命中弹跳：首目标全额，之后每跳 ×chainDecay，最多 chainTargets 个目标 */
   private bounce(
     first: Enemy,
     baseDamage: number,
     fromX: number,
     fromY: number,
     enemies: Enemy[],
-    onHit: (enemy: Enemy, damage: number, fromX?: number, fromY?: number) => void
+    onHit: (enemy: Enemy, damage: number, fromX?: number, fromY?: number, fx?: HitFx) => void
   ): void {
+    const cfg = this.config;
+    const chainRange = cfg.chainRange ?? 220;
+    const decay = cfg.chainDecay ?? 0.8;
+    const slowAmount = cfg.slowMul ?? 0.25;
+    const slowDuration = cfg.slowDuration ?? 1.2;
+
     const hitIds = new Set<number>([first.id]);
-    // 首目标：全额伤害 + 减速
-    onHit(first, baseDamage, fromX, fromY);
-    first.applySlow(SLOW_AMOUNT, SLOW_DURATION);
+    // 首目标：全额伤害 + 减速（不叠只刷新）
+    onHit(first, baseDamage, fromX, fromY, HIT_FX);
+    first.applySlow(slowAmount, slowDuration);
     this.links.push({ x1: fromX, y1: fromY, x2: first.x, y2: first.y, life: LINK_LIFE });
 
     let prevX = first.x;
@@ -132,9 +130,9 @@ export class ChainFrost extends Weapon {
     let hitCount = 1;
 
     while (hitCount < this.chainTargets) {
-      // 找上一跳落点 CHAIN_RADIUS 内最近的未命中活敌
+      // 找上一跳落点 chainRange 内最近的未命中活敌
       let best: Enemy | null = null;
-      let bestD = CHAIN_RADIUS;
+      let bestD = chainRange;
       for (const e of enemies) {
         if (e.dead || hitIds.has(e.id)) continue;
         const d = Math.hypot(e.x - prevX, e.y - prevY);
@@ -145,9 +143,9 @@ export class ChainFrost extends Weapon {
       }
       if (!best) break;
 
-      dmg *= CHAIN_DAMAGE_FALLOFF;
-      onHit(best, dmg, prevX, prevY);
-      best.applySlow(SLOW_AMOUNT, SLOW_DURATION);
+      dmg *= decay;
+      onHit(best, dmg, prevX, prevY, HIT_FX);
+      best.applySlow(slowAmount, slowDuration);
       hitIds.add(best.id);
       this.links.push({ x1: prevX, y1: prevY, x2: best.x, y2: best.y, life: LINK_LIFE });
       prevX = best.x;
@@ -159,12 +157,14 @@ export class ChainFrost extends Weapon {
   public renderProjectiles(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
     ctx.save();
 
-    // 链条：两点间线段，透明度上限 0.7，0.2s 内淡出（克制，不抢怪物可读性）
-    // 链条色恒冰蓝（减速状态视觉，同 Enemy 减速环）——不跟皮肤弹道 tint，
-    // 保证「冰冻=减速」读感在任何皮肤下成立；弹丸仍走皮肤 tint
+    // 链条：两点间线段，透明度上限 0.55，0.15s 内淡出（红线：不抢怪物可读性）
+    // 链条色恒用武器 config.color（冰蓝），不吃皮肤弹道 tint——「冰冻=减速」读感恒成立
+    const hex = this.config.color.replace('#', '');
+    const n = parseInt(hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex, 16);
+    const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
     for (const l of this.links) {
       const a = LINK_ALPHA_MAX * (l.life / LINK_LIFE);
-      ctx.strokeStyle = `rgba(139, 233, 253, ${a})`;
+      ctx.strokeStyle = `rgba(${rgb}, ${a})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(l.x1 - camX, l.y1 - camY);
@@ -172,14 +172,14 @@ export class ChainFrost extends Weapon {
       ctx.stroke();
     }
 
-    // 弹丸：冰蓝辉光（同 MagicMissile 形态，换武器配色）
+    // 弹丸：辉光（同 MagicMissile 形态，跟皮肤弹道 tint；链条线才是恒冰蓝签名色）
     for (const p of this.projectiles) {
       const sx = p.x - camX;
       const sy = p.y - camY;
 
       const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, p.radius * 2.2);
       grad.addColorStop(0, this.bulletColor);
-      grad.addColorStop(1, 'rgba(139, 233, 253, 0)');
+      grad.addColorStop(1, 'rgba(116, 212, 255, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(sx, sy, p.radius * 2.2, 0, Math.PI * 2);

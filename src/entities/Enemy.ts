@@ -91,15 +91,16 @@ export class Enemy {
   }
 
   /**
-   * 施加减速 debuff（冰冻链用）。
+   * 施加减速 debuff（冰霜锁链用）。
    * @param slowAmount 减速比例 0~1：0.25 = 减速 25%（移速 ×0.75）。
-   *                   取语义是「减速掉多少」而非「剩多少」——与调研定稿「减速 25%」对齐。
-   * @param duration 持续秒数（重复命中取更长时长，减速幅度取更强，不叠乘）
+   *                   与定稿配置字段 slowMul 同语义（是「减速掉多少」而非「剩多少」）。
+   * @param duration 持续秒数
+   * 叠加规则（定稿：不叠只刷新，防永控）：重复命中仅刷新 slowTimer，
+   * slowMul 后命中覆盖先命中，无「双倍减速」。
    */
   public applySlow(slowAmount: number, duration: number): void {
-    const mul = Math.max(0, 1 - slowAmount);
-    this.slowMul = this.slowTimer > 0 ? Math.min(this.slowMul, mul) : mul;
-    this.slowTimer = Math.max(this.slowTimer, duration);
+    this.slowMul = Math.max(0, 1 - slowAmount);
+    this.slowTimer = duration;
   }
 
   /** 射手怪锁定的射击方向（wantShoot 为 true 时有效） */

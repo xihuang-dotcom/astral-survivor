@@ -4,12 +4,12 @@ import { Enemy } from '../entities/Enemy.js';
 import { EnemyBullet } from '../entities/EnemyBullet.js';
 import { ExpGem } from '../entities/ExpGem.js';
 import { GoldCoin } from '../entities/GoldCoin.js';
-import { Weapon } from '../entities/Weapon.js';
+import { Weapon, type HitFx } from '../entities/Weapon.js';
 import { MagicMissile } from '../entities/MagicMissile.js';
 import { OrbitalWeapon } from '../entities/OrbitalWeapon.js';
 import { LightningWeapon } from '../entities/LightningWeapon.js';
-import { ChainFrost } from '../entities/ChainFrost.js';
-import { BladeCircle } from '../entities/BladeCircle.js';
+import { IceChainWeapon } from '../entities/IceChainWeapon.js';
+import { SpinningBladeWeapon } from '../entities/SpinningBladeWeapon.js';
 import { Spawner } from '../systems/Spawner.js';
 import { ParticleSystem } from '../systems/ParticleSystem.js';
 import { DamageTextPool } from '../utils/DamageText.js';
@@ -304,12 +304,14 @@ export class PlayScene extends Scene {
     for (const w of this.weapons) {
       const wname = w.config.name;
 
-      // ① 伤害强化：单发伤害 +2
+      // ① 伤害强化：单发伤害 +2（冰链附「衰减同步提升」说明，定稿 §3.3）
       const curDmg = w.config.damage + w.damageBonus;
+      const dmgStatLines = [`伤害: ${curDmg.toFixed(1)} → ${(curDmg + 2).toFixed(1)} (+2)`];
+      if (w instanceof IceChainWeapon) dmgStatLines.push('弹跳衰减 ×0.80 同步提升');
       pool.push({
         title: `⚔️ 伤害强化: ${wname}`,
         desc: '单发伤害提升，打高血怪更有感',
-        statLines: [`伤害: ${curDmg.toFixed(1)} → ${(curDmg + 2).toFixed(1)} (+2)`],
+        statLines: dmgStatLines,
         apply: () => {
           w.damageBonus += 2;
           w.level += 1;
@@ -317,14 +319,16 @@ export class PlayScene extends Scene {
         },
       });
 
-      // ② 攻速强化：冷却 ×0.88（约 -12%）；旋转飞刃=角速度 ×1.15
-      if (w instanceof BladeCircle) {
+      // ② 攻速强化：冷却 ×0.88（约 -12%）；旋转飞刃特例=转速 +0.3 rad/s（cap 7.0，文案写「转速」）
+      if (w instanceof SpinningBladeWeapon) {
         const curAng = w.angularSpeed;
-        const nextAng = w.config.projectileSpeed * Math.pow(1.15, w.speedBonus + 1);
+        const nextAng = Math.min(7.0, curAng + 0.3); // ANGULAR_SPEED_CAP
         pool.push({
-          title: `⚡ 攻速强化: ${wname}`,
+          title: `⚡ 转速强化: ${wname}`,
           desc: '飞刃转速提升，切割节拍更密',
-          statLines: [`角速度: ${curAng.toFixed(2)} → ${nextAng.toFixed(2)} rad/s`],
+          statLines: w.angularSpeedCapped
+            ? [`转速: ${curAng.toFixed(2)} rad/s（已达上限）`]
+            : [`转速: ${curAng.toFixed(2)} → ${nextAng.toFixed(2)} rad/s`],
           apply: () => {
             w.speedBonus += 1;
             w.level += 1;
@@ -346,32 +350,39 @@ export class PlayScene extends Scene {
         });
       }
 
-      // ③ 连发强化：+1 发/目标（飞弹=平行多发，法球=+1 球，神雷=+1 落点，冰冻链=弹跳+1，飞刃=+1 刃）
+      // ③ 连发/弹跳强化：countBonus 语义按武器映射
+      //    （飞弹=平行弹 / 法球=+1 球 / 神雷=+1 落点 / 锁链=+1 弹跳 / 飞刃=+1 刃）
+      let cntTitle: string;
       let cntDesc: string;
       let cntStatLines: string[];
-      if (w instanceof ChainFrost) {
+      if (w instanceof IceChainWeapon) {
         const curT = w.chainTargets;
+        cntTitle = `🔱 弹跳强化: ${wname}`;
         cntDesc = '弹跳目标数 +1（链条更长）';
         cntStatLines = [`弹跳目标: ${curT} → ${curT + 1}`];
-      } else if (w instanceof BladeCircle) {
+      } else if (w instanceof SpinningBladeWeapon) {
         const curB = w.bladeCount;
+        cntTitle = `🔱 连发强化: ${wname}`;
         cntDesc = '环绕飞刃数量 +1';
         cntStatLines = [`刃数: ${curB} → ${curB + 1}`];
       } else if (w instanceof OrbitalWeapon) {
         const curCnt = w.config.projectileCount + w.countBonus;
+        cntTitle = `🔱 连发强化: ${wname}`;
         cntDesc = '环绕法球数量 +1';
         cntStatLines = [`连发数: ${curCnt} → ${curCnt + 1}`];
       } else if (w instanceof LightningWeapon) {
         const curCnt = w.config.projectileCount + w.countBonus;
+        cntTitle = `🔱 连发强化: ${wname}`;
         cntDesc = '雷击目标 +1';
         cntStatLines = [`连发数: ${curCnt} → ${curCnt + 1}`];
       } else {
         const curCnt = w.config.projectileCount + w.countBonus;
+        cntTitle = `🔱 连发强化: ${wname}`;
         cntDesc = '每次多发 1 枚平行飞弹';
         cntStatLines = [`连发数: ${curCnt} → ${curCnt + 1}`];
       }
       pool.push({
-        title: `🔱 连发强化: ${wname}`,
+        title: cntTitle,
         desc: cntDesc,
         statLines: cntStatLines,
         apply: () => {
@@ -404,28 +415,28 @@ export class PlayScene extends Scene {
         },
       });
     }
-    // 首批扩展武器（调研定稿 §3.2）
-    if (!this.weapons.some((w) => w instanceof ChainFrost)) {
+    // 首批扩展武器（数值定稿 2026-10-24）
+    if (!this.weapons.some((w) => w instanceof IceChainWeapon)) {
       pool.push({
-        title: '❄️ 获得新武器: 冰冻链 (Lv.1)',
-        desc: '命中弹跳 3 目标并减速 25%，封锁怪群走位',
+        title: '❄️ 获得新武器: 冰霜锁链 (Lv.1)',
+        desc: '命中弹跳 3 目标并减速 25%，锁住一片怪群',
         apply: () => {
-          if (this.weapons.some((w) => w instanceof ChainFrost)) return; // 防重入
-          this.weapons.push(new ChainFrost());
-          this.damageTexts.add(this.player.x, this.player.y - 25, '领悟: 冰冻链!', '#8be9fd');
+          if (this.weapons.some((w) => w instanceof IceChainWeapon)) return; // 防重入
+          this.weapons.push(new IceChainWeapon());
+          this.damageTexts.add(this.player.x, this.player.y - 25, '领悟: 冰霜锁链!', '#74d4ff');
         },
       });
     }
-    if (!this.weapons.some((w) => w instanceof BladeCircle)) {
+    if (!this.weapons.some((w) => w instanceof SpinningBladeWeapon)) {
       pool.push({
         title: '🌀 获得新武器: 旋转飞刃 (Lv.1)',
-        desc: '2 刃环绕穿透切割，持续绞杀贴身怪',
+        desc: '2 刃环绕穿透切割，无击退持续绞肉',
         apply: () => {
-          if (this.weapons.some((w) => w instanceof BladeCircle)) return; // 防重入
-          const blade = new BladeCircle();
+          if (this.weapons.some((w) => w instanceof SpinningBladeWeapon)) return; // 防重入
+          const blade = new SpinningBladeWeapon();
           blade.playerRef = this.player;
           this.weapons.push(blade);
-          this.damageTexts.add(this.player.x, this.player.y - 25, '领悟: 旋转飞刃!', '#50fa7b');
+          this.damageTexts.add(this.player.x, this.player.y - 25, '领悟: 旋转飞刃!', '#ffb86c');
         },
       });
     }
@@ -450,51 +461,46 @@ export class PlayScene extends Scene {
       },
     });
 
-    // —— 被动升级卡 ×3（调研定稿 §3.2；不做地面拾取，纯升级卡形态）——
+    // —— 被动升级卡 ×3（数值定稿 2026-10-24 §5；不做地面拾取，纯升级卡形态）——
 
-    // 🛡 荆棘甲：接触反伤（仅接触伤害反伤，弹幕不反——调研 §2.2 裁定）
-    // 叠层 +10%/层，封顶 3 层
-    if (this.player.thornsLayers < 3) {
-      const curRate = this.player.thornsRate;
-      const nextRate = this.player.thornsLayers === 0 ? 0.25 : curRate + 0.1;
+    // 🛡 荆棘甲：接触反伤 25%（仅接触，弹幕不反）。定稿：不可叠，持有后移出池
+    if (!this.player.thornsOwned) {
       pool.push({
         title: '🛡 荆棘甲: 反伤之刺',
-        desc: '被怪撞击时，将接触伤害的 25% 反刺给该怪',
-        statLines: [
-          `反伤: ${Math.round(curRate * 100)}% → ${Math.round(nextRate * 100)}% (接触伤害×${nextRate.toFixed(2)})`,
-          `层数: ${this.player.thornsLayers} → ${this.player.thornsLayers + 1} / 3`,
-        ],
+        desc: '被怪撞击时，将接触伤害的 25% 反弹给攻击者',
+        statLines: ['荆棘反伤: 受到接触伤害的 25% 会反弹给攻击者', '仅接触伤害生效（不可叠加）'],
         apply: () => {
-          this.player.thornsLayers = Math.min(3, this.player.thornsLayers + 1);
-          this.damageTexts.add(this.player.x, this.player.y - 25, '荆棘反伤!', '#50fa7b');
+          this.player.thornsOwned = true;
+          this.damageTexts.add(this.player.x, this.player.y - 25, '荆棘反伤!', '#9ccc65');
         },
       });
     }
 
-    // 📖 星辰智慧：经验加成 +15%/层，封顶 3 层
-    if (this.player.expBonusLayers < 3) {
-      const curBonus = this.player.expBonus;
-      const nextBonus = curBonus + 0.15;
+    // 📖 星辰智慧：经验加成 +15%/层，封顶 2 层（+30%）。定稿权重 ×0.7
+    if (this.player.expBonusLayers < 2) {
+      const nextBonus = this.player.expBonus + 0.15;
       pool.push({
         title: '📖 星辰智慧: 经验加成',
         desc: '击杀经验 +15%，升级更快',
         statLines: [
-          `经验加成: +${Math.round(curBonus * 100)}% → +${Math.round(nextBonus * 100)}%`,
-          `层数: ${this.player.expBonusLayers} → ${this.player.expBonusLayers + 1} / 3`,
+          this.player.expBonusLayers === 0
+            ? '经验加成: +15%（击杀经验提升）'
+            : `经验加成: +${Math.round(nextBonus * 100)}%（已达上限）`,
+          `层数: ${this.player.expBonusLayers} → ${this.player.expBonusLayers + 1} / 2`,
         ],
         apply: () => {
-          this.player.expBonusLayers = Math.min(3, this.player.expBonusLayers + 1);
+          this.player.expBonusLayers = Math.min(2, this.player.expBonusLayers + 1);
           this.damageTexts.add(this.player.x, this.player.y - 25, '经验加成!', '#34d399');
         },
       });
     }
 
-    // ✨ 不灭誓约：复活（每局 1 次，硬编码不可叠；持有中或已触发过都不进池）
+    // ✨ 不灭誓约：复活（每局 1 次，硬编码不可叠；持有或已触发均不进池）。定稿权重 ×0.9
     if (!this.player.reviveReady && !this.player.reviveUsed) {
       pool.push({
         title: '✨ 不灭誓约: 复活',
-        desc: '死亡时原地复活并回 30% 生命（每局仅 1 次）',
-        statLines: ['复活: 0 → 1 次', '复活回血: 30% HP + 2s 无敌'],
+        desc: '死亡时以 30% 生命复活（每局限 1 次）',
+        statLines: ['复活: 死亡时以 30% 生命复活（每局限 1 次）', '不可叠加'],
         apply: () => {
           this.player.reviveReady = true;
           this.damageTexts.add(this.player.x, this.player.y - 25, '不灭誓约!', '#ffd700');
@@ -506,14 +512,17 @@ export class PlayScene extends Scene {
   }
 
   /**
-   * 加权无放回抽 3 张：「获得新武器」卡权重 ×1.5（调研 §2.1：新武器见卡率），
-   * 其余卡权重 1（与疾风步法等同级）。替代原均匀洗牌，防双卡同屏/重复 apply。
+   * 加权无放回抽 3 张（定稿 §6.2）：新武器卡 ×1.5 / 经验 ×0.7 / 复活 ×0.9 / 其余 ×1.0。
+   * 不改 UpgradeOption 结构，只在抽取前加权；防双卡同屏/重复 apply。
    */
   private pickUpgradeOptions(pool: UpgradeOption[]): UpgradeOption[] {
-    const weighted = pool.map((opt) => ({
-      opt,
-      w: opt.title.includes('获得新武器') ? 1.5 : 1,
-    }));
+    const weighted = pool.map((opt) => {
+      let w = 1.0;
+      if (opt.title.includes('获得新武器')) w = 1.5;
+      else if (opt.title.includes('星辰智慧')) w = 0.7;
+      else if (opt.title.includes('不灭誓约')) w = 0.9;
+      return { opt, w };
+    });
     const picked: UpgradeOption[] = [];
     for (let n = 0; n < 3 && weighted.length > 0; n++) {
       let total = 0;
@@ -533,7 +542,7 @@ export class PlayScene extends Scene {
     return picked;
   }
 
-  private onEnemyHit = (enemy: Enemy, damage: number, fromX?: number, fromY?: number): void => {
+  private onEnemyHit = (enemy: Enemy, damage: number, fromX?: number, fromY?: number, fx?: HitFx): void => {
     const talentBonus = SaveManager.getInstance().data.talents.strength * 0.04; // 系统总纲 D2：+15%/级→+4%/级（拆"力量主导"）
     const finalDamage = Math.round(damage * (1 + talentBonus));
     // 飘字加强（爽感基线）：常规伤害 18px；秒杀（伤害≥剩余HP）22px 白色加粗、位置略高
@@ -545,8 +554,18 @@ export class PlayScene extends Scene {
       isKill ? '#ffffff' : '#f1fa8c',
       isKill ? 22 : 18
     );
-    this.particles.emitBurst(enemy.x, enemy.y, '#f1fa8c', 5, 90, 2.5, 0.25);
-    enemy.takeDamage(finalDamage, fromX, fromY, 160);
+    // 命中粒子：fx 可覆盖颜色/数量/速度（冰链冰晶 4 个/110 速）；默认 5/90
+    this.particles.emitBurst(
+      enemy.x,
+      enemy.y,
+      fx?.particleColor ?? '#f1fa8c',
+      fx?.particleCount ?? 5,
+      fx?.particleSpeed ?? 90,
+      2.5,
+      0.25
+    );
+    // 击退旁路（工程对齐 E5）：飞刃 knockbackPower=0；其余默认 160
+    enemy.takeDamage(finalDamage, fromX, fromY, fx?.knockbackPower ?? 160);
   };
 
   /**
@@ -803,14 +822,12 @@ export class PlayScene extends Scene {
           this.damageFlashTime = 0.25;
           this.player.hitFlashTime = 0.15;
           this.contactDamageCooldown = 0.45;
-          // 荆棘反伤：接触伤害 × thornsRate 反给该怪（仅接触，弹幕不反——调研 §2.2）
+          // 荆棘反伤：floor(接触伤害×0.25) 最低 1，反给该怪（仅接触，弹幕不反——定稿 §5.1）
           if (this.player.thornsRate > 0) {
-            const reflect = Math.round(e.contactDamage * this.player.thornsRate);
-            if (reflect > 0) {
-              e.takeDamage(reflect); // 无击退：不传 fromX/fromY
-              this.damageTexts.add(e.x, e.y - 10, `${reflect} 荆棘`, '#50fa7b');
-              this.particles.emitBurst(e.x, e.y, '#50fa7b', 4, 90, 2, 0.25);
-            }
+            const reflect = Math.max(1, Math.floor(e.contactDamage * this.player.thornsRate));
+            e.takeDamage(reflect); // 无击退：不传 fromX/fromY
+            this.damageTexts.add(e.x, e.y - 10, `${reflect} 荆棘`, '#9ccc65');
+            this.particles.emitBurst(e.x, e.y, '#9ccc65', 4, 90, 2, 0.25);
           }
           break;
         }
@@ -824,8 +841,8 @@ export class PlayScene extends Scene {
       // 体验快改（用户拍板：拾取物"不飞直加"）——击杀即时入账，死亡位飘字。
       // 不再创建 ExpGem/GoldCoin 飞行实体：飞行轨迹视觉上像怪冲撞（体验红线：拾取物和怪物混淆=返工）。
       if (e.expReward > 0) {
-        // 星辰智慧：经验加成乘区 ×(1+expBonus)（被动卡）
-        const expGain = Math.round(e.expReward * (1 + this.player.expBonus));
+        // 星辰智慧：exp = max(1, round(base × (1 + 0.15×layers)))（定稿 §5.2）
+        const expGain = Math.max(1, Math.round(e.expReward * (1 + this.player.expBonus)));
         this.player.exp += expGain;
         this.damageTexts.add(e.x, e.y - 8, `+${expGain} EXP`, '#34d399');
       }
@@ -928,16 +945,16 @@ export class PlayScene extends Scene {
     // 死亡两段式：先粒子爆散+去色 0.6s，再弹结算（递减在 update 开头处理）
     if (this.player.hp <= 0 && this.dyingTimer <= 0 && !this.gameOver) {
       // 不灭誓约：死亡结算前触发复活（每局 1 次，硬编码不可叠）
+      // 定稿 §5.3：ceil(maxHp×0.3) + 1.2s 无敌 + 闪白 0.3s + 大字；不清场不击退
       if (this.player.reviveReady) {
         this.player.reviveReady = false;
         this.player.reviveUsed = true;
-        this.player.hp = Math.round(this.player.maxHp * 0.3);
-        this.player.invincibleTime = 2; // 复活后 2s 无敌
-        this.damageTexts.add(this.player.x, this.player.y - 25, '✨ 不灭誓约·复活!', '#ffd700');
-        this.particles.emitBurst(this.player.x, this.player.y, '#ffd700', 24, 180, 3, 0.55);
-        this.particles.emitBurst(this.player.x, this.player.y, '#ffffff', 12, 140, 2.5, 0.45);
-        this.game.camera.shake(0.4);
-        this.screenFlashTime = 0.2;
+        this.player.hp = Math.ceil(this.player.maxHp * 0.3);
+        this.player.invincibleTime = 1.2;
+        this.damageTexts.add(this.player.x, this.player.y - 28, '复活!', '#ffd700', 22);
+        this.particles.emitBurst(this.player.x, this.player.y, '#ffd700', 16, 150, 3, 0.5);
+        this.game.camera.shake(0.3);
+        this.screenFlashTime = 0.3;
       } else {
         this.dyingTimer = 0.6;
         this.game.camera.shake(0.5);
@@ -1164,6 +1181,20 @@ export class PlayScene extends Scene {
     // Lv 标签（血条右侧同行，不压暂停键）
     ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#f8f8f2';
     ctx.fillText(`Lv.${this.player.level}`, hpBarX + hpBarW + 12, hpBarY + 11);
+
+    // 不灭誓约状态指示（定稿 §5.3：持有中显示，复活消耗后消失——状态可读）
+    if (this.player.reviveReady) {
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText('✨复活', hpBarX + hpBarW + 64, hpBarY + 11);
+    }
+
+    // 不灭誓约 HUD 指示（定稿 §5.3：持有显示，消耗后消失——状态可读）
+    if (this.player.reviveReady) {
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText('✨复活×1', hpBarX + hpBarW + 58, hpBarY + 11);
+    }
 
     // —— 行4（y=90）：经验条（Lv 右侧起，宽度自适应）——
     const expBarX = hpBarX;

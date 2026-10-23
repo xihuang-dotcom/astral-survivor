@@ -1,6 +1,6 @@
 /**
  * 一次性 Playwright 取证脚本（ENG-WEAPONS-PASSIVES-01 首批扩展：武器×2 + 被动卡×3）
- *   1. 冰冻链：弹跳链条视觉 + 受击怪减速冰蓝环（shot-wp-01）
+ *   1. 冰霜锁链：弹跳链条视觉 + 受击怪减速冰蓝环（shot-wp-01）
  *   2. 旋转飞刃：环绕 2 刃 + 穿透切割（shot-wp-02）
  *   3. 3 张被动卡升级弹窗（shot-wp-03）——真实 buildUpgradePool 卡面（含 statLine）
  * 用法：node tools/shot-wp.mjs   （需先 vite preview :4173）
@@ -30,8 +30,8 @@ const state = () =>
   page.evaluate(() => {
     const g = globalThis.game;
     const s = g.scene.current;
-    const cf = s?.weapons?.find((w) => w.config?.id === 'chainFrost');
-    const bc = s?.weapons?.find((w) => w.config?.id === 'bladeCircle');
+    const cf = s?.weapons?.find((w) => w.config?.id === 'iceChain');
+    const bc = s?.weapons?.find((w) => w.config?.id === 'spinningBlade');
     return {
       scene: String(s?.sceneName),
       gameTime: s?.gameTime ?? -1,
@@ -67,7 +67,7 @@ await sleep(400);
 const grant = await page.evaluate(() => {
   const s = globalThis.game.scene.current;
   const pool = s.buildUpgradePool();
-  const cf = pool.find((o) => o.title.includes('冰冻链'));
+  const cf = pool.find((o) => o.title.includes('冰霜锁链'));
   const bc = pool.find((o) => o.title.includes('旋转飞刃'));
   if (!cf || !bc) return { ok: false, titles: pool.map((o) => o.title) };
   cf.apply();
@@ -107,7 +107,7 @@ await waitFor(async () => {
   });
 }, 'cluster enemies', 30000);
 
-// —— ①冰冻链：按住鼠标瞄怪开火，抓链条+减速同框 ——
+// —— ①冰霜锁链：按住鼠标瞄怪开火，抓链条+减速同框 ——
 let gotChain = false;
 await page.mouse.down();
 for (let a = 0; a < 100 && !gotChain; a++) {
@@ -159,7 +159,7 @@ if (!gotChain) {
   }
   await page.mouse.up();
 }
-console.log('CHECK chainFrost', gotChain ? 'OK' : 'FAIL');
+console.log('CHECK iceChain', gotChain ? 'OK' : 'FAIL');
 
 // —— ②旋转飞刃：环绕 2 刃 + 穿透切割 ——
 await waitFor(async () => {
@@ -206,7 +206,7 @@ if (!gotBlade) {
   await page.screenshot({ path: out('shot-wp-02-blade-circle.png') });
   console.log('BLADE SHOT (fallback)', JSON.stringify(await state()));
 }
-console.log('CHECK bladeCircle', gotBlade ? 'OK' : 'FALLBACK');
+console.log('CHECK spinningBlade', gotBlade ? 'OK' : 'FALLBACK');
 
 // —— ③被动卡升级弹窗：真实 buildUpgradePool 卡面（含 statLine）——
 const passives = await page.evaluate(() => {

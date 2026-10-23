@@ -64,23 +64,22 @@ export class Player {
   /** 受伤红闪计时器（秒），> 0 时角色闪红 */
   public hitFlashTime = 0;
 
-  // —— 被动升级卡状态（调研定稿 2026-10-23 §3.2 首批被动卡×3）——
-  /** 荆棘甲层数（封顶 3）——接触反伤用 */
-  public thornsLayers = 0;
-  /** 星辰智慧层数（封顶 3）——经验加成用 */
+  // —— 被动升级卡状态（数值定稿 2026-10-24 §5）——
+  /** 荆棘甲：持有标志（反伤 25%，不可叠——定稿：持有后移出升级池） */
+  public thornsOwned = false;
+  /** 星辰智慧层数（封顶 2，+15%/层） */
   public expBonusLayers = 0;
   /** 不灭誓约：持有且未使用（复活触发后清 false） */
   public reviveReady = false;
   /** 不灭誓约：本局已触发过（硬编码每局 1 次，触发后不再进升级池） */
   public reviveUsed = false;
 
-  /** 荆棘反伤系数：接触伤害 × thornsRate 反给该怪。
-   *  1 层 25%，每多 1 层 +10%（2 层 35%、3 层 45%）—— TODO(design): 待数值定稿确认 */
+  /** 荆棘反伤系数：接触伤害 × thornsRate 反给该怪。定稿 25% 不可叠 */
   public get thornsRate(): number {
-    return this.thornsLayers <= 0 ? 0 : 0.25 + 0.1 * (this.thornsLayers - 1);
+    return this.thornsOwned ? 0.25 : 0;
   }
 
-  /** 经验加成乘区：入账 ×(1 + expBonus)。+15%/层 —— TODO(design): 待数值定稿确认 */
+  /** 经验加成乘区：入账 ×(1 + expBonus)。+15%/层，封顶 2 层（+30%） */
   public get expBonus(): number {
     return 0.15 * this.expBonusLayers;
   }
