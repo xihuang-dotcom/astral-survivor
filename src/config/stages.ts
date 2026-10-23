@@ -40,9 +40,9 @@ export const STAGES: StageConfig[] = [
     bossName: '炽炎狂暴领主',
     bossId: 'boss_inferno',
     spawnAfter: 120,
-    spawnInterval: 5.0, // 体验快改：1.8 → 5.0（时间递减=速度递增由 Spawner 局内处理）
-    intervalFloor: 2.0,
-    maxAlive: 40,
+    spawnInterval: 4.5, // 关2~6补偿定稿：5.0 → 4.5
+    intervalFloor: 1.8, // 关2~6补偿定稿：2.0 → 1.8
+    maxAlive: 42, // 关2~6补偿定稿：40 → 42
   },
   {
     id: 3,
@@ -53,47 +53,47 @@ export const STAGES: StageConfig[] = [
     bossName: '荆棘之王·蔓森',
     bossId: 'boss_thorn',
     spawnAfter: 150,
-    spawnInterval: 4.2, // 体验快改：1.7 → 4.2
-    intervalFloor: 1.7,
-    maxAlive: 48,
+    spawnInterval: 3.8, // 关2~6补偿定稿：4.2 → 3.8
+    intervalFloor: 1.5, // 关2~6补偿定稿：1.7 → 1.5
+    maxAlive: 52, // 关2~6补偿定稿：48 → 52
   },
   {
     id: 4,
     name: '第 4 关: 冰封雪原',
     themeColor: '#15202b',
     gridColor: '#22384c',
-    targetTime: 180,
+    targetTime: 170, // 关2~6补偿定稿：180 → 170
     bossName: '极寒霜龙',
     bossId: 'boss_frost',
-    spawnAfter: 180,
-    spawnInterval: 3.6, // 体验快改：1.6 → 3.6
-    intervalFloor: 1.5,
-    maxAlive: 54,
+    spawnAfter: 170, // 关2~6补偿定稿：180 → 170
+    spawnInterval: 3.2, // 关2~6补偿定稿：3.6 → 3.2
+    intervalFloor: 1.3, // 关2~6补偿定稿：1.5 → 1.3
+    maxAlive: 60, // 关2~6补偿定稿：54 → 60
   },
   {
     id: 5,
     name: '第 5 关: 雷暴天穹',
     themeColor: '#22201a',
     gridColor: '#3a3524',
-    targetTime: 210,
+    targetTime: 200, // 关2~6补偿定稿：210 → 200
     bossName: '雷霆泰坦',
     bossId: 'boss_titan',
-    spawnAfter: 210,
-    spawnInterval: 3.0, // 体验快改：1.5 → 3.0
-    intervalFloor: 1.3,
-    maxAlive: 60,
+    spawnAfter: 200, // 关2~6补偿定稿：210 → 200
+    spawnInterval: 2.6, // 关2~6补偿定稿：3.0 → 2.6
+    intervalFloor: 1.15, // 关2~6补偿定稿：1.3 → 1.15
+    maxAlive: 68, // 关2~6补偿定稿：60 → 68
   },
   {
     id: 6,
     name: '第 6 关: 虚空深渊',
     themeColor: '#1a1424',
     gridColor: '#2c2140',
-    targetTime: 240,
+    targetTime: 225, // 关2~6补偿定稿：240 → 225
     bossName: '虚空领主·终焉',
     bossId: 'boss_void',
-    spawnAfter: 240,
-    spawnInterval: 2.5, // 体验快改：1.4 → 2.5
-    intervalFloor: 1.2,
-    maxAlive: 64,
+    spawnAfter: 225, // 关2~6补偿定稿：240 → 225
+    spawnInterval: 2.2, // 关2~6补偿定稿：2.5 → 2.2
+    intervalFloor: 1.05, // 关2~6补偿定稿：1.2 → 1.05
+    maxAlive: 72, // 关2~6补偿定稿：64 → 72
   },
 ];

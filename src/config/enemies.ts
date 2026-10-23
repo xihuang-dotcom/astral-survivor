@@ -5,7 +5,7 @@
  * 同一基础怪按 tier 分三档，靠装饰特征区分（非仅大小、不加深体色）——
  *   T0 普通 ：素体
  *   T1 精英 ：头顶小光环 + 身侧光点，HP ×2.5，经验 ×1.5
- *   T2 精锐 ：小皇冠 + 环绕星星 + 金色光晕，HP ×5，伤害 ×1.3，经验 ×3
+ *   T2 精锐 ：小皇冠 + 环绕星星 + 金色光晕，HP ×5.5，伤害 ×1.3，经验 ×3
  */
 export type EnemyBehavior = 'chase' | 'dasher' | 'archer' | 'orbiter';
 
@@ -103,7 +103,7 @@ export const ENEMY_TYPES: EnemyConfig[] = [
 export const TIER_MULT = [
   { hp: 1, damage: 1, exp: 1 },        // T0 普通
   { hp: 2.5, damage: 1.15, exp: 1.5 }, // T1 精英
-  { hp: 5, damage: 1.3, exp: 3 },      // T2 精锐
+  { hp: 5.5, damage: 1.3, exp: 3 },    // T2 精锐（关2~6补偿定稿：hp 5 → 5.5）
 ] as const;
 
 export const BOSS_CONFIG: EnemyConfig = {

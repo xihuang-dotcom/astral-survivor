@@ -94,13 +94,14 @@ export class Spawner {
     const y = cy + Math.sin(angle) * dist;
     const enemy = this.enemyPool.acquire();
     // 血量档位滚动：随游戏时间提升高 tier 概率（Boss 不走此路径，reset 内强制 tier=0）
-    // 0~40s 只有 T0；40~100s 出 T1（8~18%）；100s 后 T1 达 22%、T2 5~12%
+    // 0~40s 只有 T0；40s 后出 T1（6% 起、封顶 20%）；100s 后出 T2（3% 起、封顶 10%）
+    // 关2~6补偿定稿：T1 0.08/0.22 → 0.06/0.20，T2 0.05/0.12 → 0.03/0.10
     let tier = 0;
     const t = gameTime;
     const r = Math.random();
     if (t > 40) {
-      const p1 = Math.min(0.22, 0.08 + (t - 40) / 600);
-      const p2 = t > 100 ? Math.min(0.12, 0.05 + (t - 100) / 1200) : 0;
+      const p1 = Math.min(0.2, 0.06 + (t - 40) / 600);
+      const p2 = t > 100 ? Math.min(0.1, 0.03 + (t - 100) / 1200) : 0;
       if (r < p2) tier = 2;
       else if (r < p2 + p1) tier = 1;
     }
