@@ -15,7 +15,7 @@ import { ObjectPool } from '../utils/ObjectPool.js';
 import { SaveManager } from '../core/SaveData.js';
 import { platform } from '../platform/Platform.js';
 import { STAGES, type StageConfig } from '../config/stages.js';
-import { AssetManager } from '../core/AssetManager.js';
+import { ParallaxBackground } from '../utils/ParallaxBackground.js';
 
 const PREFIX = 'scene_play_';
 
@@ -830,13 +830,13 @@ export class PlayScene extends Scene {
   private renderGround(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
     const W = platform.screenWidth();
     const H = platform.screenHeight();
-    // P0 关1星空背景：位图 cover + 暗色罩 + 网格 0.5×（规格 §3.4 z0-z2）
+    // 方案F 双层视差：远层星空 0.35× + 近层程序化 0.9×，产生"在世界里穿行"纵深感。
     // 无图回退纯色+网格（白屏零容忍）；P1 起按 stageId 分图
     const bg = this.currentStageConfig.id === 1 ? this.game.assets.get('bg_star') : null;
 
     if (bg) {
-      // z0: 背景位图全屏 cover（裁切不变形）
-      AssetManager.drawImageCover(ctx, bg, 0, 0, W, H);
+      // z0: 远层星空位图 mirror-tile 视差滚动（相机 × 0.35 反向偏移，无限平铺）
+      ParallaxBackground.drawFar(ctx, bg, camX, camY, W, H);
       // z1: 暗色罩 rgba(themeColor, 0.50)——压暗保粉彩怪物剪影可读（强制项）
       ctx.save();
       ctx.globalAlpha = 0.5;
@@ -847,11 +847,9 @@ export class PlayScene extends Scene {
       // 回退：现纯色底
       ctx.fillStyle = this.currentStageConfig.themeColor;
       ctx.fillRect(0, 0, W, H);
-    }
 
-    // z2: 网格——仅无图回退时绘制（纯色底需要坐标感）。
-    // 体验快改：位图背景加载成功时完全跳过网格线（用户："背景还有很多线条，观感不好"）。
-    if (!bg) {
+      // z2: 网格——仅无图回退时绘制（纯色底需要坐标感）。
+      // 体验快改：位图背景加载成功时完全跳过网格线（用户："背景还有很多线条，观感不好"）。
       const gridSize = 64;
       ctx.save();
       ctx.strokeStyle = this.currentStageConfig.gridColor;
@@ -866,6 +864,9 @@ export class PlayScene extends Scene {
       ctx.stroke();
       ctx.restore();
     }
+
+    // z3: 近层程序化前景（光点/暗色几何，0.9× 快速滚动）——补足近处掠过感
+    ParallaxBackground.drawNear(ctx, camX, camY, W, H);
   }
 
   private renderHUD(ctx: CanvasRenderingContext2D): void {
