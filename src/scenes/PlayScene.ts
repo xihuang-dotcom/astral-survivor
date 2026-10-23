@@ -321,20 +321,21 @@ export class PlayScene extends Scene {
 
       // ② 攻速强化：冷却 ×0.88（约 -12%）；旋转飞刃特例=转速 +0.3 rad/s（cap 7.0，文案写「转速」）
       if (w instanceof SpinningBladeWeapon) {
-        const curAng = w.angularSpeed;
-        const nextAng = Math.min(7.0, curAng + 0.3); // ANGULAR_SPEED_CAP
-        pool.push({
-          title: `⚡ 转速强化: ${wname}`,
-          desc: '飞刃转速提升，切割节拍更密',
-          statLines: w.angularSpeedCapped
-            ? [`转速: ${curAng.toFixed(2)} rad/s（已达上限）`]
-            : [`转速: ${curAng.toFixed(2)} → ${nextAng.toFixed(2)} rad/s`],
-          apply: () => {
-            w.speedBonus += 1;
-            w.level += 1;
-            this.damageTexts.add(this.player.x, this.player.y - 25, `${wname} 转速提升!`, '#8be9fd');
-          },
-        });
+        // 定稿裁定⑤：角速 cap 后转速卡移出池（死选项=浪费成长机会，F2 红线）
+        if (!w.angularSpeedCapped) {
+          const curAng = w.angularSpeed;
+          const nextAng = Math.min(7.0, curAng + 0.3); // ANGULAR_SPEED_CAP
+          pool.push({
+            title: `⚡ 转速强化: ${wname}`,
+            desc: '飞刃转速提升，切割节拍更密',
+            statLines: [`转速: ${curAng.toFixed(2)} → ${nextAng.toFixed(2)} rad/s`],
+            apply: () => {
+              w.speedBonus += 1;
+              w.level += 1;
+              this.damageTexts.add(this.player.x, this.player.y - 25, `${wname} 转速提升!`, '#8be9fd');
+            },
+          });
+        }
       } else {
         const curCd = Math.max(Weapon.MIN_COOLDOWN, w.config.cooldown * Math.pow(0.88, w.speedBonus));
         const nextCd = Math.max(Weapon.MIN_COOLDOWN, w.config.cooldown * Math.pow(0.88, w.speedBonus + 1));

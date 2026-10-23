@@ -117,6 +117,8 @@ const result = await page.evaluate(async () => {
   out.blade1 = { ang: bc.angularSpeed, expectAng: 4.0 + 0.3 }; // 4.3
   bc.speedBonus = 10; // 4.0+3.0=7.0 → cap
   out.bladeCap = { ang: bc.angularSpeed, capped: bc.angularSpeedCapped };
+  // 定稿裁定⑤：cap 后转速卡移出池（死选项违反 F2）
+  out.cappedPoolHasSpeedCard = s.buildUpgradePool().some((o) => o.title.includes('转速强化'));
   bc.speedBonus = 0;
   bc.countBonus = 1;
   out.blade2 = { count: bc.bladeCount }; // 3
@@ -153,6 +155,7 @@ ok('chain targets 3→4', result.chainTargetsBase === 3 && result.chainTargetsUp
 ok('blade config', result.bladeConfig?.damage === 2.2 && result.bladeConfig?.hitCooldown === 0.35 && result.bladeConfig?.angularSpeed === 4 && result.bladeConfig?.range === 78 && result.bladeConfig?.color === '#ffb86c' && result.bladeConfig?.knockback === 0);
 ok('blade ang +0.3', Math.abs((result.blade1?.ang ?? 0) - 4.3) < 1e-9);
 ok('blade ang cap 7', Math.abs((result.bladeCap?.ang ?? 0) - 7.0) < 1e-9 && result.bladeCap?.capped === true);
+ok('blade speed card removed at cap', result.cappedPoolHasSpeedCard === false);
 ok('blade count 2→3', result.blade0?.count === 2 && result.blade2?.count === 3);
 ok('fresh pool 3 passives', ['荆棘甲', '星辰智慧', '不灭誓约'].every((k) => (result.freshTitles || []).some((t) => t.includes(k))));
 ok('gating held/capped excluded', !(result.gatedTitles || []).some((t) => t.includes('荆棘甲') || t.includes('不灭誓约') || t.includes('星辰智慧')));
