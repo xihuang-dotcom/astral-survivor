@@ -13,7 +13,7 @@ export class Player {
   public maxHp = 100;
   public level = 1;
   public exp = 0;
-  public nextLevelExp = 10;
+  public nextLevelExp = 5; // D方案：10 → 5（首次升级 ~7s）
 
   /** 美术资产引用（PlayScene 装配），用于 Q 版位图小人渲染 */
   public assets: AssetManager | null = null;

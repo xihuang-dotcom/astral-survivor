@@ -60,7 +60,7 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     color: '#FFC9B0',
     eyeColor: '#A65B4B',
     radius: 24,
-    hp: 18,
+    hp: 10, // D方案：18 → 10（肉盾定位，2~4发）
     speed: 42,
     damage: 16,
     expDrop: 6,
@@ -74,7 +74,7 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     color: '#FF9EC7',
     eyeColor: '#C2457A',
     radius: 11,
-    hp: 4,
+    hp: 3, // D方案：4 → 3（刺客类标准怪）
     speed: 95,
     damage: 10,
     expDrop: 2,
@@ -88,7 +88,7 @@ export const ENEMY_TYPES: EnemyConfig[] = [
     color: '#B8F26B',
     eyeColor: '#557A1F',
     radius: 12,
-    hp: 5,
+    hp: 3, // D方案：5 → 3（射手类）
     speed: 60,
     damage: 6,
     expDrop: 3,

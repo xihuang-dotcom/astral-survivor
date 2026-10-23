@@ -634,7 +634,7 @@ export class PlayScene extends Scene {
       while (this.player.exp >= this.player.nextLevelExp) {
         this.player.exp -= this.player.nextLevelExp;
         this.player.level += 1;
-        this.player.nextLevelExp = Math.floor(this.player.nextLevelExp * 1.45);
+        this.player.nextLevelExp = Math.floor(this.player.nextLevelExp * 1.5); // D方案：×1.45 → ×1.50（防升级弹窗风暴）
         this.pendingLevelUps += 1;
       }
       this.particles.emitBurst(e.x, e.y, e.config.color, e.config.isBoss ? 60 : 12, 180, e.config.isBoss ? 6 : 3, 0.6);
@@ -658,7 +658,7 @@ export class PlayScene extends Scene {
         while (this.player.exp >= this.player.nextLevelExp) {
           this.player.exp -= this.player.nextLevelExp;
           this.player.level += 1;
-          this.player.nextLevelExp = Math.floor(this.player.nextLevelExp * 1.45);
+          this.player.nextLevelExp = Math.floor(this.player.nextLevelExp * 1.5); // D方案：×1.45 → ×1.50（防升级弹窗风暴）
           this.pendingLevelUps += 1;
         }
         if (this.pendingLevelUps > 0 && !this.isLevelUpPaused) {

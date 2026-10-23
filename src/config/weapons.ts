@@ -22,7 +22,7 @@ export const WEAPON_TYPES: Record<string, WeaponConfig> = {
     name: '魔法飞弹',
     description: '自动追踪最近敌人，高频单体击杀',
     damage: 3,
-    cooldown: 0.6, // 初档攻速 0.6s（枫岚二轮实测 0.66s 仍不够爽，拍板 0.6）；长按=冷却节拍连射，升级成长见 Weapon.cooldownScale
+    cooldown: 0.5, // D方案：0.6 → 0.5（飞弹攻速全局参数）；长按=冷却节拍连射，升级成长见 Weapon.cooldownScale
     projectileSpeed: 520,
     projectileCount: 1,
     range: 650,

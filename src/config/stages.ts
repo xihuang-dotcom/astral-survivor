@@ -26,10 +26,10 @@ export const STAGES: StageConfig[] = [
     targetTime: 90,
     bossName: '虚空魔女·艾莉丝',
     bossId: 'boss_witch',
-    spawnAfter: 90,
-    spawnInterval: 8.0, // 枫岚实测仍偏难：6.0 → 8.0（进一步稀疏）
-    intervalFloor: 3.0,
-    maxAlive: 24,
+    spawnAfter: 75, // D方案：90 → 75（Boss 75s 出，新手全程≤3:00）
+    spawnInterval: 5.5, // D方案：8.0 → 5.5（秒杀感需要密度支撑）
+    intervalFloor: 2.2, // D方案：3.0 → 2.2
+    maxAlive: 28, // D方案：24 → 28
   },
   {
     id: 2,
