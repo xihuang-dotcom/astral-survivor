@@ -50,4 +50,14 @@ export const SKINS: Record<string, SkinConfig> = {
     eyeColor: '#b388ff',
     bulletColor: '#c9b6ff',
   },
+  frost_saint: {
+    id: 'frost_saint',
+    name: '霜雪圣女',
+    desc: '冰霜与星辰的守护者，银发如雪',
+    price: 1200, // 独立角色档
+    hairColor: '#c8d8f0',
+    robeColor: '#8ab4e8',
+    eyeColor: '#64c8f0',
+    bulletColor: '#a0d8ff',
+  },
 };

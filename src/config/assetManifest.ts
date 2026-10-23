@@ -16,6 +16,9 @@ import playerStandAzureUrl from '../assets/img/player_stand_azure.png';
 import playerWalkAzureUrl from '../assets/img/player_walk_azure.png';
 import playerVioletStandUrl from '../assets/img/player_violet_stand.png';
 import playerVioletWalkUrl from '../assets/img/player_violet_walk.png';
+import playerFrostStandUrl from '../assets/img/player_frost_stand.png';
+import playerFrostWalkUrl from '../assets/img/player_frost_walk.png';
+import portraitFrostUrl from '../assets/img/portrait_frost.jpg';
 import type { AssetSpec } from '../core/AssetManager.js';
 
 export const ASSET_MANIFEST: AssetSpec[] = [
@@ -35,4 +38,9 @@ export const ASSET_MANIFEST: AssetSpec[] = [
   // 独立角色：星辉魔女（紫发立绘对应的 Q 版战斗小人，非变体）
   { key: 'player_violet_stand', url: playerVioletStandUrl, group: 'boot', optional: true },
   { key: 'player_violet_walk', url: playerVioletWalkUrl, group: 'boot', optional: true },
+  // 独立角色：霜雪圣女（银发冰蓝，PIL 变体先上，独立姿势图待网络恢复补）
+  { key: 'player_frost_stand', url: playerFrostStandUrl, group: 'boot', optional: true },
+  { key: 'player_frost_walk', url: playerFrostWalkUrl, group: 'boot', optional: true },
+  // 三立绘（菜单三框展示）
+  { key: 'portrait_frost', url: portraitFrostUrl, group: 'boot', optional: true },
 ];

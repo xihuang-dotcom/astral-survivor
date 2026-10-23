@@ -140,43 +140,57 @@ export class MenuScene extends Scene {
   }
 
   /**
-   * 菜单主视觉：portrait_hero 金边圆角画框装裱（P0 规格 §5 P0-3）。
-   * cover 裁切不变形；无图（加载失败/未载）回退现布局，不留空白框。
-   * 位置：出击页关卡格下方空白带右侧，不压 START 键。
+   * 菜单主视觉：三角色立绘金框并排展示（樱粉见习生/星辉魔女/霜雪圣女）。
+   * 宽驱动尺寸：三框横排不重叠；无图跳过对应框，不留空白。
    */
   private renderHeroPortrait(ctx: CanvasRenderingContext2D): void {
-    const img = this.game.assets.get('portrait_hero');
-    if (!img) return; // 矢量回退：无图时现布局原样，零空白
-
     const W = platform.screenWidth();
     const H = platform.screenHeight();
-    // 关卡格 2 行底边 y=355（startY 175 + 84*2 + gap 12）；START 顶边 H-100
     const bandTop = 367;
     const bandBottom = H - 112;
     const availH = bandBottom - bandTop;
-    if (availH < 110) return; // 矮屏空间不足，宁缺勿挤
+    if (availH < 110) return;
 
-    const frameH = Math.min(220, availH, H * 0.32);
-    const frameW = frameH * (2 / 3); // 640×960 源图比例锁定，画框不变形
-    const fx = W - frameW - 18;
-    const fy = bandTop + (availH - frameH) / 2;
+    const imgs = [
+      this.game.assets.get('portrait_hero'),
+      this.game.assets.get('portrait_frost'),
+      this.game.assets.get('portrait_battle'),
+    ];
 
-    // cover 裁切进圆角画框（clip 后 drawImage，立绘细线不拉伸）
-    ctx.save();
-    AssetManager.roundRectPath(ctx, fx, fy, frameW, frameH, 8);
-    ctx.clip();
-    AssetManager.drawImageCover(ctx, img, fx, fy, frameW, frameH);
-    ctx.restore();
+    // 三框横排：宽驱动（W 有限，按剩余宽度均分），间隙 8
+    const gap = 8;
+    const margin = 18;
+    const availW = W - margin * 2 - gap * 2;
+    let frameW = Math.min(availW / 3, (availH * 2) / 3, 130);
+    const frameH = frameW * 1.5; // 2:3 立绘比例
+    if (frameH > availH) {
+      const k = availH / frameH;
+      frameW *= k;
+    }
+    const fh = frameW * 1.5;
+    const totalW = frameW * 3 + gap * 2;
+    const x0 = (W - totalW) / 2;
+    const fy = bandTop + (availH - fh) / 2;
 
-    // 金边画框 #FFC94D + 内发光（规格 §3.2：禁深色描边）
-    ctx.strokeStyle = '#FFC94D';
-    ctx.lineWidth = 2.5;
-    AssetManager.roundRectPath(ctx, fx, fy, frameW, frameH, 8);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(201, 166, 255, 0.25)';
-    ctx.lineWidth = 1;
-    AssetManager.roundRectPath(ctx, fx + 3, fy + 3, frameW - 6, frameH - 6, 6);
-    ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const img = imgs[i];
+      const fx = x0 + i * (frameW + gap);
+      if (!img) continue;
+      ctx.save();
+      AssetManager.roundRectPath(ctx, fx, fy, frameW, fh, 8);
+      ctx.clip();
+      AssetManager.drawImageCover(ctx, img, fx, fy, frameW, fh);
+      ctx.restore();
+      // 金边画框
+      ctx.strokeStyle = '#FFC94D';
+      ctx.lineWidth = 2.5;
+      AssetManager.roundRectPath(ctx, fx, fy, frameW, fh, 8);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(201, 166, 255, 0.25)';
+      ctx.lineWidth = 1;
+      AssetManager.roundRectPath(ctx, fx + 3, fy + 3, frameW - 6, fh - 6, 6);
+      ctx.stroke();
+    }
   }
 
   private renderTabs(ctx: CanvasRenderingContext2D): void {

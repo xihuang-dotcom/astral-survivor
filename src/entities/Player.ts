@@ -7,9 +7,10 @@ export class Player {
   /** 皮肤 id → 位图键（stand/walk 两张）。不同角色用不同底名，变体用后缀 */
   private static readonly SKIN_SPRITE_KEY: Record<string, string> = {
     default_pink: 'player',           // player_stand / player_walk（粉发见习生）
-    dark_witch: 'player',             // 同角色变体走 suffix（下方 DARK/后缀逻辑）
+    dark_witch: 'player',             // 同角色变体走 suffix
     azure_valkyrie: 'player',
     violet_mage: 'player_violet',     // 独立角色：紫发星辉魔女
+    frost_saint: 'player_frost',      // 独立角色：银发霜雪圣女
   };
   /** 变体后缀（同角色换色系）；独立角色不需要后缀 */
   private static readonly SKIN_SPRITE_SUFFIX: Record<string, string> = {
@@ -17,6 +18,7 @@ export class Player {
     dark_witch: '_dark',
     azure_valkyrie: '_azure',
     violet_mage: '',
+    frost_saint: '',
   };
 
   public x = 0;
