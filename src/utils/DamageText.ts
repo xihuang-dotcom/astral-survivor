@@ -10,12 +10,13 @@ export interface DamageTextItem {
   maxLife: number;
   vy: number;        // 上升速度
   color: string;
+  size: number;      // 字号（px）：常规 14 / 伤害 18 / 秒杀 22
 }
 
 export class DamageTextPool {
   private items: DamageTextItem[] = [];
 
-  public add(x: number, y: number, text: string, color = '#fca5a5'): void {
+  public add(x: number, y: number, text: string, color = '#fca5a5', size = 14): void {
     this.items.push({
       x: x + (Math.random() - 0.5) * 20,
       y: y - 10,
@@ -24,6 +25,7 @@ export class DamageTextPool {
       maxLife: 0.7,
       vy: -60,
       color,
+      size,
     });
   }
 
@@ -38,11 +40,11 @@ export class DamageTextPool {
 
   public render(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
     ctx.save();
-    ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
     for (const it of this.items) {
       const alpha = it.life / it.maxLife;
       ctx.globalAlpha = alpha;
+      ctx.font = `bold ${it.size}px sans-serif`;
       ctx.fillStyle = it.color;
       ctx.fillText(it.text, it.x - camX, it.y - camY);
     }

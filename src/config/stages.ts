@@ -23,7 +23,7 @@ export const STAGES: StageConfig[] = [
     name: '第 1 关: 静谧古迹',
     themeColor: '#181920',
     gridColor: '#232431',
-    targetTime: 90,
+    targetTime: 75, // D方案：90 → 75（与 spawnAfter 同步；前批遗漏，设计定稿 75s 出 Boss）
     bossName: '虚空魔女·艾莉丝',
     bossId: 'boss_witch',
     spawnAfter: 75, // D方案：90 → 75（Boss 75s 出，新手全程≤3:00）

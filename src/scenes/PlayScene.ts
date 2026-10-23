@@ -19,6 +19,11 @@ import { ParallaxBackground } from '../utils/ParallaxBackground.js';
 
 const PREFIX = 'scene_play_';
 
+/** 新手引导横幅文案（ENG-D-VISUAL-01：三条开局教学，每局各一次） */
+const GUIDE_MOVE = '左半屏拖动移动，右半屏拖动瞄准';
+const GUIDE_FIRE = '松手轻点=单发，长按=连发';
+const GUIDE_LEVEL_UP = '即将升级！三选一强化你的武器';
+
 interface UpgradeOption {
   title: string;
   desc: string;
@@ -93,6 +98,14 @@ export class PlayScene extends Scene {
   private hintTimer = 0;
   /** E-2：慢速教学弹剩余数——本关前 3 发敌弹 135px/s（正式弹 220），新手来得及贴弹 */
   private teachingShotsLeft = 3;
+  /** 新手引导一次性 flag：开局移动/瞄准提示 */
+  private guideMoveShown = false;
+  /** 新手引导一次性 flag：轻点/长按开火提示 */
+  private guideFireShown = false;
+  /** 新手引导一次性 flag：即将升级提示 */
+  private guideLevelUpShown = false;
+  /** 引导横幅排队（引导互不打断，播完再上，保证 3s 展示时长不被截断） */
+  private guideQueue: string[] = [];
 
   /* ========== 生命周期 ========== */
   public init(): void {
@@ -152,9 +165,14 @@ export class PlayScene extends Scene {
     this.screenFlashTime = 0;
     this.damageFlashTime = 0;
     this.dyingTimer = 0;
-    // T-1 开局提示：一句话把"金色圆环 = 擦弹区"的空间语言教完
-    this.hintText = '贴近弹幕但别撞上——金色圆环内擦过即可积攒星辰能量！';
-    this.hintTimer = 4.5;
+    // 开局提示由 ENG-D-VISUAL-01 新手引导横幅接管（0.8s 后播 GUIDE_MOVE），
+    // 原 T-1 一次性大段提示不再占用开局；擦弹/爆发教学仍由 T-2/T-3 事件触发。
+    this.hintText = '';
+    this.hintTimer = 0;
+    this.guideMoveShown = false;
+    this.guideFireShown = false;
+    this.guideLevelUpShown = false;
+    this.guideQueue = [];
     this.teachingShotsLeft = 3;
 
     this.game.context.playerX = this.player.x;
@@ -231,6 +249,9 @@ export class PlayScene extends Scene {
         } else {
           this.isLevelUpPaused = false;
           this.game.input.setUiCapture(false);
+          // 升级弹窗结束：清掉已过时的「即将升级」引导（弹窗本身就是三选一教学）
+          if (this.hintText === GUIDE_LEVEL_UP) this.hintTimer = 0;
+          this.guideQueue = this.guideQueue.filter((t) => t !== GUIDE_LEVEL_UP);
         }
       }
       return;
@@ -371,7 +392,15 @@ export class PlayScene extends Scene {
   private onEnemyHit = (enemy: Enemy, damage: number, fromX?: number, fromY?: number): void => {
     const talentBonus = SaveManager.getInstance().data.talents.strength * 0.04; // 系统总纲 D2：+15%/级→+4%/级（拆"力量主导"）
     const finalDamage = Math.round(damage * (1 + talentBonus));
-    this.damageTexts.add(enemy.x, enemy.y, String(finalDamage), '#f1fa8c');
+    // 飘字加强（爽感基线）：常规伤害 18px；秒杀（伤害≥剩余HP）22px 白色加粗、位置略高
+    const isKill = finalDamage >= enemy.hp;
+    this.damageTexts.add(
+      enemy.x,
+      enemy.y - (isKill ? 14 : 0),
+      String(finalDamage),
+      isKill ? '#ffffff' : '#f1fa8c',
+      isKill ? 22 : 18
+    );
     this.particles.emitBurst(enemy.x, enemy.y, '#f1fa8c', 5, 90, 2.5, 0.25);
     enemy.takeDamage(finalDamage, fromX, fromY, 160);
   };
@@ -419,7 +448,15 @@ export class PlayScene extends Scene {
       if (e.dead) continue;
       const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
       if (d <= burstRadius) {
-        this.damageTexts.add(e.x, e.y, String(burstDamage), '#ffd700');
+        // 飘字加强：与 onEnemyHit 同款——常规 18px，秒杀 22px 白色加粗略高
+        const isKill = burstDamage >= e.hp;
+        this.damageTexts.add(
+          e.x,
+          e.y - (isKill ? 14 : 0),
+          String(burstDamage),
+          isKill ? '#ffffff' : '#ffd700',
+          isKill ? 22 : 18
+        );
         e.takeDamage(burstDamage, this.player.x, this.player.y, 200);
       }
     }
@@ -438,6 +475,22 @@ export class PlayScene extends Scene {
       this.damageTexts.add(this.player.x, this.player.y - 58, `+${healed}`, '#50fa7b');
     }
     this.game.camera.shake(0.5);
+  }
+
+  /**
+   * 新手引导横幅统一入口（ENG-D-VISUAL-01）。
+   * 三条引导互不打断：正在播引导则排队，播完再上（保证 3s 展示时长不被截断）。
+   */
+  private showGuideBanner(text: string): void {
+    const guideActive =
+      this.hintTimer > 0 &&
+      (this.hintText === GUIDE_MOVE || this.hintText === GUIDE_FIRE || this.hintText === GUIDE_LEVEL_UP);
+    if (guideActive) {
+      if (!this.guideQueue.includes(text)) this.guideQueue.push(text);
+      return;
+    }
+    this.hintText = text;
+    this.hintTimer = 3;
   }
 
   /* ========== 主循环 ========== */
@@ -511,6 +564,11 @@ export class PlayScene extends Scene {
       y: this.player.y - this.game.camera.y,
     };
     const attack = this.game.input.getAttack(playerScreen);
+    // 新手引导2：首次瞄准输入（右屏拖动/PC 鼠标按下）教轻点/长按（每局一次）
+    if (!this.guideFireShown && attack) {
+      this.guideFireShown = true;
+      this.showGuideBanner(GUIDE_FIRE);
+    }
     let fireAim = attack ? { x: attack.aimX, y: attack.aimY } : null;
     // 轻点单发方向已改为落点方向（InputManager 内解析），此处不再走 autoAim
 
@@ -637,7 +695,8 @@ export class PlayScene extends Scene {
         this.player.nextLevelExp = Math.floor(this.player.nextLevelExp * 1.5); // D方案：×1.45 → ×1.50（防升级弹窗风暴）
         this.pendingLevelUps += 1;
       }
-      this.particles.emitBurst(e.x, e.y, e.config.color, e.config.isBoss ? 60 : 12, 180, e.config.isBoss ? 6 : 3, 0.6);
+      // 击杀粒子：小怪 12 → 20（爽感基线）；Boss 60 不动
+      this.particles.emitBurst(e.x, e.y, e.config.color, e.config.isBoss ? 60 : 20, 180, e.config.isBoss ? 6 : 3, 0.6);
       this.enemies.splice(i, 1);
       this.spawner.releaseEnemy(e);
       this.killCount++;
@@ -685,7 +744,24 @@ export class PlayScene extends Scene {
     if (this.screenFlashTime > 0) this.screenFlashTime -= dt;
     if (this.damageFlashTime > 0) this.damageFlashTime -= dt;
     if (this.grazeFlashTime > 0) this.grazeFlashTime -= dt;
-    if (this.hintTimer > 0) this.hintTimer -= dt;
+    // 新手引导1：开局 0.8s 后教移动/瞄准（每局一次）
+    if (!this.guideMoveShown && this.gameTime >= 0.8) {
+      this.guideMoveShown = true;
+      this.showGuideBanner(GUIDE_MOVE);
+    }
+    // 新手引导3：经验条 ≥85%（升级前）预告三选一（每局一次）
+    if (!this.guideLevelUpShown && this.player.exp / this.player.nextLevelExp >= 0.85) {
+      this.guideLevelUpShown = true;
+      this.showGuideBanner(GUIDE_LEVEL_UP);
+    }
+    if (this.hintTimer > 0) {
+      this.hintTimer -= dt;
+      // 当前横幅播完后接排队的引导（若有）
+      if (this.hintTimer <= 0 && this.guideQueue.length > 0) {
+        this.hintText = this.guideQueue.shift()!;
+        this.hintTimer = 3;
+      }
+    }
     if (this.player.hitFlashTime > 0) this.player.hitFlashTime -= dt;
 
     this.particles.update(dt);
