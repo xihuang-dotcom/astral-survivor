@@ -4,11 +4,19 @@ import { SaveManager } from '../core/SaveData.js';
 import type { AssetManager } from '../core/AssetManager.js';
 
 export class Player {
-  /** 皮肤 id → 位图变体后缀（'' = 默认原图）。变体由 tools/gen_skin_variants.py 预生成 */
+  /** 皮肤 id → 位图键（stand/walk 两张）。不同角色用不同底名，变体用后缀 */
+  private static readonly SKIN_SPRITE_KEY: Record<string, string> = {
+    default_pink: 'player',           // player_stand / player_walk（粉发见习生）
+    dark_witch: 'player',             // 同角色变体走 suffix（下方 DARK/后缀逻辑）
+    azure_valkyrie: 'player',
+    violet_mage: 'player_violet',     // 独立角色：紫发星辉魔女
+  };
+  /** 变体后缀（同角色换色系）；独立角色不需要后缀 */
   private static readonly SKIN_SPRITE_SUFFIX: Record<string, string> = {
     default_pink: '',
     dark_witch: '_dark',
     azure_valkyrie: '_azure',
+    violet_mage: '',
   };
 
   public x = 0;
@@ -106,15 +114,13 @@ export class Player {
     // 主角形象 A：优先 Q 版位图小人（按皮肤选变体），失败回退矢量
     // 皮肤变体键：default_pink→原图 / dark_witch→_dark / azure_valkyrie→_azure
     // 变体图加载失败 → 回退默认位图（不回退矢量，避免换肤把人换成矢量小人）
+    const base = Player.SKIN_SPRITE_KEY[this.skin.id] ?? 'player';
     const suffix = Player.SKIN_SPRITE_SUFFIX[this.skin.id] ?? '';
-    const img =
-      (suffix ? this.assets?.get(`player_stand${suffix}`) : null) ??
-      this.assets?.get('player_stand') ??
-      null;
-    const walkImg =
-      (suffix ? this.assets?.get(`player_walk${suffix}`) : null) ??
-      this.assets?.get('player_walk') ??
-      null;
+    const standKey = `${base}_stand${suffix}`;
+    const walkKey = `${base}_walk${suffix}`;
+    // 变体/独立角色图加载失败 → 回退默认粉发位图（不回退矢量，避免换肤把人换成矢量小人）
+    const img = this.assets?.get(standKey) ?? this.assets?.get('player_stand') ?? null;
+    const walkImg = this.assets?.get(walkKey) ?? this.assets?.get('player_walk') ?? null;
 
     ctx.save();
     ctx.translate(screenX, screenY);

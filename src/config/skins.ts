@@ -40,4 +40,14 @@ export const SKINS: Record<string, SkinConfig> = {
     eyeColor: '#50fa7b',
     bulletColor: '#8be9fd',
   },
+  violet_mage: {
+    id: 'violet_mage',
+    name: '星辉魔女',
+    desc: '掌管星辰流转的神秘魔女，紫发如瀑',
+    price: 800, // 独立角色档（视觉辨识度高于换色、低于双角色全价）
+    hairColor: '#c9b6ff',
+    robeColor: '#d4a5c9',
+    eyeColor: '#b388ff',
+    bulletColor: '#c9b6ff',
+  },
 };

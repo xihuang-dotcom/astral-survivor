@@ -14,6 +14,8 @@ import playerStandDarkUrl from '../assets/img/player_stand_dark.png';
 import playerWalkDarkUrl from '../assets/img/player_walk_dark.png';
 import playerStandAzureUrl from '../assets/img/player_stand_azure.png';
 import playerWalkAzureUrl from '../assets/img/player_walk_azure.png';
+import playerVioletStandUrl from '../assets/img/player_violet_stand.png';
+import playerVioletWalkUrl from '../assets/img/player_violet_walk.png';
 import type { AssetSpec } from '../core/AssetManager.js';
 
 export const ASSET_MANIFEST: AssetSpec[] = [
@@ -30,4 +32,7 @@ export const ASSET_MANIFEST: AssetSpec[] = [
   { key: 'player_walk_dark', url: playerWalkDarkUrl, group: 'boot', optional: true },
   { key: 'player_stand_azure', url: playerStandAzureUrl, group: 'boot', optional: true },
   { key: 'player_walk_azure', url: playerWalkAzureUrl, group: 'boot', optional: true },
+  // 独立角色：星辉魔女（紫发立绘对应的 Q 版战斗小人，非变体）
+  { key: 'player_violet_stand', url: playerVioletStandUrl, group: 'boot', optional: true },
+  { key: 'player_violet_walk', url: playerVioletWalkUrl, group: 'boot', optional: true },
 ];
