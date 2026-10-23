@@ -84,7 +84,7 @@ export class LightningWeapon extends Weapon {
       // 地面雷击光环
       ctx.beginPath();
       ctx.arc(sx, sy, 45, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(241, 250, 140, ${alpha * 0.35})`;
+      ctx.fillStyle = `rgba(${this.bulletRGB}, ${alpha * 0.35})`;
       ctx.fill();
 
       // 闪电天光射线（折线）
@@ -98,7 +98,7 @@ export class LightningWeapon extends Weapon {
       ctx.lineWidth = 4;
       ctx.stroke();
 
-      ctx.strokeStyle = `rgba(241, 250, 140, ${alpha * 0.7})`;
+      ctx.strokeStyle = `rgba(${this.bulletRGB}, ${alpha * 0.7})`;
       ctx.lineWidth = 8;
       ctx.stroke();
     }

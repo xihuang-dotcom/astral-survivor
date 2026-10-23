@@ -102,7 +102,7 @@ export class OrbitalWeapon extends Weapon {
       // 核心高光球
       ctx.beginPath();
       ctx.arc(sx, sy, sphereRadius, 0, Math.PI * 2);
-      ctx.fillStyle = this.config.color;
+      ctx.fillStyle = this.bulletColor;
       ctx.fill();
 
       ctx.beginPath();

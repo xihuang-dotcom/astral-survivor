@@ -27,6 +27,8 @@ export abstract class Weapon {
   public countBonus = 0;
   /** 攻速强化累计（每次【攻速强化】+1，每级冷却 ×0.88） */
   public speedBonus = 0;
+  /** 皮肤弹道配色覆盖（null=用武器默认色）——PlayScene 按玩家皮肤注入 */
+  public bulletTint: string | null = null;
   protected cooldownTimer = 0;
   /** 手动武器需要瞄准输入才开火 */
   public readonly manual: boolean;
@@ -36,6 +38,18 @@ export abstract class Weapon {
   constructor(config: WeaponConfig, manual = false) {
     this.config = config;
     this.manual = manual;
+  }
+
+  /** 生效弹道色：皮肤覆盖优先，无覆盖用武器默认色 */
+  protected get bulletColor(): string {
+    return this.bulletTint ?? this.config.color;
+  }
+
+  /** 弹道色的 "r,g,b" 字符串（供 rgba() 组透明度用） */
+  protected get bulletRGB(): string {
+    const hex = this.bulletColor.replace('#', '');
+    const n = parseInt(hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex, 16);
+    return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
   }
 
   /**

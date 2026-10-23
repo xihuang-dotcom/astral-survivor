@@ -573,6 +573,8 @@ export class PlayScene extends Scene {
     // 轻点单发方向已改为落点方向（InputManager 内解析），此处不再走 autoAim
 
     for (const w of this.weapons) {
+      // 皮肤弹道配色：每帧同步（含升级解锁的新武器自动跟色）
+      w.bulletTint = this.player.skin.bulletColor;
       // 只有单击（hold=false 的一次性 firing）才登记预输入；长按由 aimDir 驱动冷却节拍连射
       w.update(dt, this.player, this.enemies, fireAim, attack?.firing === true && attack?.hold === false && w.manual);
       w.updateProjectiles(dt, this.enemies, this.onEnemyHit);
@@ -806,6 +808,7 @@ export class PlayScene extends Scene {
     this.renderBossBar(ctx);
     this.renderBossEdgeArrow(ctx, camX, camY);
     this.renderHintBanner(ctx);
+    this.renderOrientationHint(ctx);
 
     // 星辰爆发屏幕闪白（覆盖整个画面，随时间衰减）
     if (this.screenFlashTime > 0) {
@@ -1044,28 +1047,69 @@ export class PlayScene extends Scene {
     // 淡入淡出（首尾 0.3s）
     const alpha = Math.min(1, this.hintTimer / 0.3);
     ctx.globalAlpha = alpha;
-    const y = 132; // 下移避开新 HUD 行5（y≈106~115）
-    // 自适应字号：先按 15px 量宽，超出屏宽 88% 则逐级缩到 11px（根治截图 2 文字切边）
-    let fontPx = 15;
-    const maxTextW = platform.screenWidth() * 0.88 - 24;
+
+    // 竖屏自适应：字号随屏宽缩，长文本折两行（根治窄屏截断）
+    const screenW = platform.screenWidth();
+    const isPortrait = platform.screenHeight() > screenW;
+    let fontPx = isPortrait ? 13 : 15;
+    const maxTextW = screenW * (isPortrait ? 0.92 : 0.88) - 24;
     ctx.font = `bold ${fontPx}px sans-serif`;
-    while (ctx.measureText(this.hintText).width > maxTextW && fontPx > 11) {
-      fontPx -= 1;
-      ctx.font = `bold ${fontPx}px sans-serif`;
+
+    // 折行：超出最大宽度则按中点（或最近空格）折成两行
+    let lines: string[] = [this.hintText];
+    if (ctx.measureText(this.hintText).width > maxTextW) {
+      // 尝试找空格折行；无空格按字数折半
+      const mid = Math.floor(this.hintText.length / 2);
+      let splitAt = this.hintText.lastIndexOf('，', mid);
+      if (splitAt < mid * 0.4) splitAt = this.hintText.lastIndexOf('、', mid);
+      if (splitAt < mid * 0.4) splitAt = this.hintText.indexOf('，', mid);
+      if (splitAt < mid * 0.4) splitAt = mid;
+      lines = [this.hintText.slice(0, splitAt + 1), this.hintText.slice(splitAt + 1)];
+      // 仍超宽则逐级缩字号
+      while (
+        (ctx.measureText(lines[0]).width > maxTextW || ctx.measureText(lines[1]).width > maxTextW) &&
+        fontPx > 10
+      ) {
+        fontPx -= 1;
+        ctx.font = `bold ${fontPx}px sans-serif`;
+      }
     }
-    ctx.textAlign = 'center';
-    const w = Math.min(platform.screenWidth() * 0.88, ctx.measureText(this.hintText).width + 28);
-    const x = (platform.screenWidth() - w) / 2;
-    const h = fontPx + 18;
+
+    const lineH = fontPx + 4;
+    const h = lineH * lines.length + 14;
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    const w = Math.min(screenW * (isPortrait ? 0.92 : 0.88), widest + 28);
+    const x = (screenW - w) / 2;
+    const yTop = 126; // 下移避开 HUD 行5
     // 半透明底条
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.fillRect(x, y - h + 6, w, h);
+    ctx.fillRect(x, yTop, w, h);
     ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(x, y - h + 6, w, h);
-    // 文字
+    ctx.strokeRect(x, yTop, w, h);
+    // 文字（居中，逐行）
     ctx.fillStyle = '#ffe9a3';
-    ctx.fillText(this.hintText, platform.screenWidth() / 2, y);
+    ctx.textAlign = 'center';
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], screenW / 2, yTop + 12 + fontPx + i * lineH);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 横屏引导：竖屏时右下角轻提示「横屏体验更佳」（不强制，可忽略）。
+   * 只在战斗场景显示，手机竖屏最常见问题的低成本缓解。
+   */
+  private renderOrientationHint(ctx: CanvasRenderingContext2D): void {
+    const W = platform.screenWidth();
+    const H = platform.screenHeight();
+    if (H <= W) return; // 横屏不提示
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#c9d1d9';
+    ctx.fillText('🔄 横屏体验更佳', W - 12, H - 14);
     ctx.restore();
   }
 
@@ -1073,8 +1117,17 @@ export class PlayScene extends Scene {
     ctx.save();
     if (this.bossWarningTimer > 0) {
       const alpha = 0.5 + Math.sin(this.gameTime * 12) * 0.5;
-      ctx.fillStyle = `rgba(255, 85, 85, ${alpha * 0.9})`; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(this.bossWarningText, platform.screenWidth() / 2, 95);
+      // 竖屏自适应字号（22px 窄屏截断 → 按屏宽缩到 16）
+      const screenW = platform.screenWidth();
+      let warnPx = 22;
+      ctx.font = `bold ${warnPx}px sans-serif`;
+      while (ctx.measureText(this.bossWarningText).width > screenW * 0.9 && warnPx > 16) {
+        warnPx -= 1;
+        ctx.font = `bold ${warnPx}px sans-serif`;
+      }
+      ctx.fillStyle = `rgba(255, 85, 85, ${alpha * 0.9})`;
+      ctx.textAlign = 'center';
+      ctx.fillText(this.bossWarningText, screenW / 2, 95);
     }
     // 体验快改：Boss 活着即血条常显（activeBoss 每帧刷新、无进屏判定，不用等 Boss 进屏）
     if (this.activeBoss) {

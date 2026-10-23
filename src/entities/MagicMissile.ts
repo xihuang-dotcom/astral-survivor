@@ -88,7 +88,7 @@ export class MagicMissile extends Weapon {
 
       // 发辉光弹丸
       const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, p.radius * 2.2);
-      grad.addColorStop(0, this.config.color);
+      grad.addColorStop(0, this.bulletColor);
       grad.addColorStop(1, 'rgba(244,114,182,0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
