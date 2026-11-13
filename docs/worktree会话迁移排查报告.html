@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工作树会话迁移排查报告</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: #f5f3ee;
+    color: #2b2b2b;
+    line-height: 1.75;
+    padding: 40px 20px;
+  }
+  .page {
+    max-width: 860px;
+    margin: 0 auto;
+    background: #ffffff;
+    border: 1px solid #e5e0d6;
+    border-radius: 12px;
+    padding: 48px 52px;
+    box-shadow: 0 2px 16px rgba(0,0,0,.05);
+  }
+  h1 {
+    font-size: 26px;
+    color: #1f3a5f;
+    border-bottom: 3px solid #1f3a5f;
+    padding-bottom: 14px;
+    margin-bottom: 8px;
+  }
+  .meta { font-size: 13px; color: #8a8577; margin-bottom: 32px; }
+  h2 {
+    font-size: 19px;
+    color: #1f3a5f;
+    margin: 36px 0 14px;
+    padding-left: 12px;
+    border-left: 4px solid #c9a86a;
+  }
+  h3 { font-size: 16px; color: #3d5a80; margin: 22px 0 10px; }
+  p { margin-bottom: 12px; font-size: 14.5px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0 20px;
+    font-size: 13.5px;
+  }
+  th {
+    background: #1f3a5f;
+    color: #fff;
+    text-align: left;
+    padding: 9px 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  td {
+    border: 1px solid #e3ddd0;
+    padding: 8px 12px;
+    vertical-align: top;
+    word-break: break-all;
+  }
+  tr:nth-child(even) td { background: #faf8f3; }
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    background: #f0ede4;
+    border: 1px solid #e0dacb;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 12.5px;
+    color: #8a4b2a;
+    word-break: break-all;
+  }
+  .conclusion {
+    background: #fdf6e8;
+    border: 1px solid #e8d9b5;
+    border-left: 5px solid #c9a86a;
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin-bottom: 28px;
+  }
+  .conclusion ol { margin-left: 22px; }
+  .conclusion li { margin-bottom: 10px; font-size: 14.5px; }
+  .ok { color: #1e7d32; font-weight: 700; }
+  .warn { color: #b26a00; font-weight: 700; }
+  .no { color: #b3261e; font-weight: 700; }
+  .plan {
+    border: 1px solid #dfe5ee;
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    background: #fbfcfe;
+  }
+  .plan.recommend { border-color: #9db8d9; background: #f2f7fd; }
+  .plan.reject { border-color: #e8c4c0; background: #fdf5f4; }
+  .plan h3 { margin-top: 0; }
+  .tag {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 4px;
+    padding: 2px 8px;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+  .tag-low { background: #e2f0e4; color: #1e7d32; }
+  .tag-none { background: #e2f0e4; color: #1e7d32; }
+  .tag-high { background: #fbe4e2; color: #b3261e; }
+  .footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px dashed #d8d2c4;
+    font-size: 13px;
+    color: #8a8577;
+  }
+  ul { margin: 8px 0 14px 22px; }
+  li { font-size: 14.5px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>工作树（worktree）会话迁移排查报告</h1>
+  <div class="meta">排查时间：2026-10-20 15:29–15:40（北京时间） ｜ 排查方式：全程只读，未修改、未删除任何数据</div>
+
+  <div class="conclusion">
+    <strong>结论先行</strong>
+    <ol>
+      <li><b>两个会话都找到了，一条历史都没丢。</b>会话记录、历史文件、代码树三者都在，且已互相对齐。</li>
+      <li><b>"消失"的原因不是数据丢失，而是 UI 没有入口。</b>这两个 worktree 工作空间从未在应用级登记表（<code>workspaces</code> 表 / <code>app/sessions.json</code> / 显示名文件）里登记过，侧栏因此没有指向它们的入口。</li>
+      <li><b>迁移本身是完整成功的。</b>代码树在 D 盘、git 已登记到主仓库、历史文件在 D 盘新目录、数据库 cwd 已指向 D 盘，旧 C 盘物理路径已清空。</li>
+      <li><b>不存在同名冲突。</b>磁盘上 c- / d- 两套目录是同一会话的"迁移前 / 迁移后"两份历史，应用按数据库 cwd 推导，只会读 d- 版，不会混淆。</li>
+    </ol>
+  </div>
+
+  <h2>一、搜索结果：两条会话的完整路径</h2>
+
+  <h3>会话 1：新建 worktree 部署 Web 试玩版</h3>
+  <table>
+    <tr><th style="width:170px">项目</th><th>路径 / 值</th></tr>
+    <tr><td>会话 ID</td><td><code>85ea236f-77be-40cf-ac02-f41a514d5179</code></td></tr>
+    <tr><td>数据库中 cwd</td><td><code>D:/Users/00012646/WorkBuddy/星界幸存者-worktrees/master-c2066b3b</code></td></tr>
+    <tr><td>代码树（实体目录）</td><td><code>D:\Users\00012646\WorkBuddy\星界幸存者-worktrees\master-c2066b3b</code></td></tr>
+    <tr><td>历史文件（当前生效）</td><td><code>C:\Users\00012646\.workbuddy\projects\d-Users-00012646-WorkBuddy-星界幸存者-worktrees-master-c2066b3b\85ea236f-77be-40cf-ac02-f41a514d5179.jsonl</code></td></tr>
+    <tr><td>历史文件（迁移前遗留）</td><td><code>C:\Users\00012646\.workbuddy\projects\c-Users-00012646-WorkBuddy-Worktrees-星界幸存者-master-c2066b3b\85ea236f-77be-40cf-ac02-f41a514d5179.jsonl</code></td></tr>
+    <tr><td>原仓库</td><td><code>D:\Users\00012646\WorkBuddy\星界幸存者</code>（git 主仓库，master 分支）</td></tr>
+    <tr><td>worktree 分支</td><td><code>workbuddy/master-c2066b3b</code>，HEAD <code>fa4999e</code></td></tr>
+    <tr><td>时间线</td><td>会话创建 2026-10-19 09:03；D 盘历史生成于 2026-10-20 15:21（迁移完成时刻）</td></tr>
+    <tr><td>历史规模</td><td>739 行 / 3.88 MB</td></tr>
+  </table>
+
+  <h3>会话 2：切换到 web 开发分支</h3>
+  <table>
+    <tr><th style="width:170px">项目</th><th>路径 / 值</th></tr>
+    <tr><td>会话 ID</td><td><code>e2376b24-a2d5-4bee-9082-d743e4af6b6a</code></td></tr>
+    <tr><td>数据库中 cwd</td><td><code>D:/Users/00012646/WorkBuddy/星界幸存者-worktrees/master-dbe94601</code></td></tr>
+    <tr><td>代码树（实体目录）</td><td><code>D:\Users\00012646\WorkBuddy\星界幸存者-worktrees\master-dbe94601</code></td></tr>
+    <tr><td>历史文件（当前生效）</td><td><code>C:\Users\00012646\.workbuddy\projects\d-Users-00012646-WorkBuddy-星界幸存者-worktrees-master-dbe94601\e2376b24-a2d5-4bee-9082-d743e4af6b6a.jsonl</code></td></tr>
+    <tr><td>历史文件（迁移前遗留）</td><td><code>C:\Users\00012646\.workbuddy\projects\c-Users-00012646-WorkBuddy-Worktrees-星界幸存者-master-dbe94601\e2376b24-a2d5-4bee-9082-d743e4af6b6a.jsonl</code></td></tr>
+    <tr><td>原仓库</td><td><code>D:\Users\00012646\WorkBuddy\星界幸存者</code>（同一主仓库）</td></tr>
+    <tr><td>worktree 分支</td><td><code>workbuddy/master-dbe94601</code>，HEAD <code>b7ff6a4</code>（与主仓库 master 同提交）</td></tr>
+    <tr><td>时间线</td><td>会话创建 2026-10-19 17:38；最后一条消息 2026-10-20 13:44；D 盘历史生成于 2026-10-20 15:21</td></tr>
+    <tr><td>历史规模</td><td>2079 行 / 4.97 MB</td></tr>
+  </table>
+
+  <h2>二、迁移状态核验（9 项全部通过）</h2>
+  <table>
+    <tr><th style="width:44px">#</th><th>核验项</th><th style="width:110px">会话 1</th><th style="width:110px">会话 2</th></tr>
+    <tr><td>1</td><td>数据库会话记录存在、未删除（deleted_at 为空）</td><td class="ok">通过</td><td class="ok">通过</td></tr>
+    <tr><td>2</td><td>数据库 cwd 指向 D 盘新路径</td><td class="ok">通过</td><td class="ok">通过</td></tr>
+    <tr><td>3</td><td>projects 历史目录名与 cwd 推导结果一致</td><td class="ok">通过</td><td class="ok">通过</td></tr>
+    <tr><td>4</td><td>jsonl 行数与迁移前一致</td><td class="ok">739 = 739</td><td class="ok">2079 = 2079</td></tr>
+    <tr><td>5</td><td>jsonl 首行字节级一致</td><td class="ok">通过</td><td class="ok">通过</td></tr>
+    <tr><td>6</td><td>jsonl 内部 cwd 全部为新 D 盘路径（无 C 盘残留）</td><td class="ok">通过</td><td class="ok">通过</td></tr>
+    <tr><td>7</td><td>代码树实体目录在 D 盘存在</td><td class="ok">通过</td><td class="ok">通过</td></tr>
+    <tr><td>8</td><td>git worktree 已登记在主仓库（git worktree list 可见）</td><td class="ok">通过</td><td class="ok">通过</td></tr>
+    <tr><td>9</td><td>旧 C 盘物理路径已不存在（迁移干净）</td><td class="ok">通过</td><td class="ok">通过</td></tr>
+  </table>
+  <p><b>补充核验：</b></p>
+  <ul>
+    <li><code>git worktree list</code> 共 4 个登记：主仓库、web-playtest、上述两个 worktree，全部指向 D 盘。</li>
+    <li><code>automations</code> 表和 <code>workspace_trust_decisions</code> 表中<b>无</b> worktree 路径引用——没有定时任务指着旧路径，不会跑空。</li>
+    <li>sessions 表 <code>project_id</code> / <code>group_id</code> 全库为空，两条 worktree 会话与其他会话一致，<b>排除分组错位</b>的可能。</li>
+  </ul>
+
+  <h2>三、侧栏看不到的原因（数据都在，缺的是入口）</h2>
+  <p>应用找会话靠三层，前两层都正常，第三层（UI 入口）缺失：</p>
+  <table>
+    <tr><th style="width:60px">层</th><th>状态</th></tr>
+    <tr><td>① 数据库 <code>sessions</code> 表</td><td class="ok">两条会话都在，cwd 正确</td></tr>
+    <tr><td>② 磁盘 <code>projects\</code> 历史目录</td><td class="ok">两个 d- 目录都在，与 cwd 推导匹配</td></tr>
+    <tr><td>③ UI 入口（<code>workspaces</code> 表 / <code>app/sessions.json</code> / 显示名文件）</td><td class="no">三条路都没有这两个 worktree 空间的条目</td></tr>
+  </table>
+  <p><b>具体证据：</b></p>
+  <ul>
+    <li><code>workspaces</code> 表当前只有 1 行（星界幸存者）。查 2026-09-28 的迁移前数据库备份：当时有 8 行，也<b>从未包含</b> worktree 空间——这两个空间从诞生起就没登记过。</li>
+    <li><code>app/sessions.json</code> 停留在 2026-08-28，只有 10 条记录，不含这两个会话。</li>
+    <li><code>workspace-display-names.json</code> 只有 6 个显示名，不含 worktree。</li>
+    <li>这两个 worktree 是 <code>星界幸存者-worktrees\</code> 下的<b>二级子目录</b>，不在侧栏工作区列表的常规扫描层。</li>
+  </ul>
+  <p>结论：会话和历史完好地躺在磁盘上，但 UI 没有任何按钮/条目能导航到它们——表现就是"在这个工作区里消失不见了"。</p>
+
+  <h2>四、下一步建议（按风险从低到高，请拍板）</h2>
+
+  <div class="plan recommend">
+    <h3>方案 1：直接在 UI 里打开这两个目录当工作区<span class="tag tag-none">零改动 · 推荐先试</span></h3>
+    <ul>
+      <li><b>做法</b>：侧栏的工作区切换 / 打开文件夹入口，依次选择 <code>D:\Users\00012646\WorkBuddy\星界幸存者-worktrees\master-c2066b3b</code> 和 <code>D:\Users\00012646\WorkBuddy\星界幸存者-worktrees\master-dbe94601</code>。</li>
+      <li><b>原理</b>：数据库 cwd、projects 目录名、实体目录三边已经对齐，打开后该工作区的会话列表应直接显示对应会话，历史完整可读。</li>
+      <li><b>风险</b>：无。不改任何文件，失败了也不会更坏。</li>
+      <li><b>注意</b>：如果侧栏切换器只列出 <code>D:\Users\00012646\WorkBuddy\</code> 顶层目录，<code>星界幸存者-worktrees</code> 会出现但它的两个子目录不会——需要用"打开任意文件夹"类的入口直接选到 master-xxx 这一层。</li>
+    </ul>
+  </div>
+
+  <div class="plan">
+    <h3>方案 2：把两个 worktree 空间登记进 workspaces 表<span class="tag tag-low">低风险 · 需完全退出应用</span></h3>
+    <ul>
+      <li><b>做法</b>：完全退出 WorkBuddy（含托盘）→ 备份 <code>workbuddy.db</code> → 向 <code>workspaces</code> 表 INSERT 两行 path → 重启 → 侧栏应出现两个工作区入口。可选叠加：在 <code>workspace-display-names.json</code> 给它们加显示名（如"Web 试玩版"、"Web 开发分支"）。</li>
+      <li><b>风险</b>：低。纯新增记录，可回滚（删掉两行即恢复现状）。</li>
+      <li><b>不确定性</b>：当前 <code>workspaces</code> 表只有 1 行，而你日常能切换很多工作区，说明侧栏还依赖目录扫描——该表不一定是侧栏的唯一数据源，方案 2 可能不生效。因此优先级低于方案 1。</li>
+    </ul>
+  </div>
+
+  <div class="plan reject">
+    <h3>方案 3（明确不推荐）：把两个会话的 cwd 改回主工作区<span class="tag tag-high">高风险 · 排除</span></h3>
+    <p>cwd 一变，projects 目录名的推导结果就变，历史目录会对不上——结果就是"会话能打开但历史空白"。要连历史目录一起搬，等于把两个工作区并进主工作区，混乱且不可逆细节多。<b>排除。</b></p>
+  </div>
+
+  <h3>顺手清理项（可选，需单独确认，现在不动）</h3>
+  <table>
+    <tr><th>对象</th><th>说明</th></tr>
+    <tr><td><code>C:\Users\00012646\WorkBuddy\Worktrees\星界幸存者</code></td><td>已读过的空壳目录，迁移遗留</td></tr>
+    <tr><td><code>projects\c-Users-00012646-WorkBuddy-Worktrees-星界幸存者-master-*</code>（2 个）</td><td>迁移前最后时刻的历史备份。D 版已 9 项核验通过，但建议先保留 1–2 周再删</td></tr>
+  </table>
+
+  <h2>五、一句话总结</h2>
+  <p>两个 worktree 会话（<code>85ea236f</code> Web 试玩版 / <code>e2376b24</code> web 开发分支）连同全部历史都完好迁移到了 D 盘，数据库、磁盘、git 三边对齐；侧栏看不到只是因为这两个工作空间从来没在应用里登记过。<b>建议先试方案 1（UI 直接打开这两个目录），零风险；不生效再考虑方案 2。</b></p>
+
+  <div class="footer">本报告由只读诊断生成 ｜ 数据未做任何修改 ｜ 修复动作待确认后再执行</div>
+
+</div>
+</body>
+</html>
